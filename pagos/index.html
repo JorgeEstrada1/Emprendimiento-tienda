@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pagos El Parralito</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+[hidden]{display:none!important}
+:root{
+  --bg:#f4f6f1; --panel:#ffffff; --ink:#1e2a22; --muted:#5f6b62; --line:#dde3da;
+  --vine:#2f5d3a; --grape:#6b2d5c; --grape-soft:#f2e7ef;
+  --ok:#2e7d4f; --warn:#b26a00; --bad:#b3261e; --ok-soft:#e3f2e8; --warn-soft:#fbefdc; --bad-soft:#fbe4e2;
+  --f-display:"Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body:"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --f-num:"JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#121814; --panel:#1b231e; --ink:#e7eee8; --muted:#9cab9f; --line:#2d3a31;
+  --vine:#24462c; --grape:#e3a6d3; --grape-soft:#3a2234;
+  --ok:#7fd39f; --warn:#f0b45c; --bad:#ff8a80; --ok-soft:#1f3a2a; --warn-soft:#3d2e12; --bad-soft:#40201d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121814; --panel:#1b231e; --ink:#e7eee8; --muted:#9cab9f; --line:#2d3a31;
+  --vine:#24462c; --grape:#e3a6d3; --grape-soft:#3a2234;
+  --ok:#7fd39f; --warn:#f0b45c; --bad:#ff8a80; --ok-soft:#1f3a2a; --warn-soft:#3d2e12; --bad-soft:#40201d; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.45}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--vine)}
+.wrap{max-width:1200px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 48px}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--vine);color:#f4f6f1}
+header.top .wrap{padding-block:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header h1{font-family:var(--f-display);font-weight:800;font-size:1.3rem;margin:0}
+header .per{font-size:.85rem;opacity:.85}
+header select{background:#ffffff22;color:#fff;border:1px solid #ffffff55;border-radius:10px;padding:6px 8px;font:inherit}
+header select option{color:#1e2a22}
+h2{font-family:var(--f-display);font-weight:600;font-size:1.2rem;margin:0}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:16px}
+.kp>div{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel)}
+.kp span{display:block;font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:700}
+.kp b{display:block;font-family:var(--f-num);font-size:1.55rem;line-height:1.2;margin-top:2px}
+.kp small{color:var(--muted)}
+.kp .a{border-left:5px solid var(--grape)} .kp .c{border-left:5px solid var(--warn)} .kp .l{border-left:5px solid var(--ok)} .kp .t{border-left:5px solid var(--ink)}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--ok)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.tools input,.tools select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-width:0}
+.tools input{flex:1 1 220px}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.b{font:700 .9rem var(--f-body);border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;padding:8px 12px;cursor:pointer;white-space:nowrap}
+.b:hover{border-color:var(--grape)}
+.b.on,.b.pri{background:var(--grape);border-color:var(--grape);color:#fff}
+:root[data-theme="dark"] .b.on,:root[data-theme="dark"] .b.pri{color:#1b231e}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .b.on,:root:not([data-theme="light"]) .b.pri{color:#1b231e}}
+.b.okb{background:var(--ok);border-color:var(--ok);color:#fff}
+.b.sm{padding:6px 10px;font-size:.82rem}
+.b[disabled]{opacity:.5;cursor:default}
+.list{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:start}
+.card.done{opacity:.72}
+.card .nm{font-weight:700;font-size:1.02rem}
+.card .meta{font-size:.84rem;color:var(--muted)}
+.card .amt{text-align:right;font-family:var(--f-num);font-weight:700;font-size:1.25rem;white-space:nowrap}
+.card .amt small{display:block;font:400 .75rem var(--f-body);color:var(--muted)}
+.card .acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.calc{font-family:var(--f-num);font-size:.82rem;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.chip.ok{background:var(--ok-soft);color:var(--ok)} .chip.warn{background:var(--warn-soft);color:var(--warn)} .chip.bad{background:var(--bad-soft);color:var(--bad)} .chip.g{background:var(--grape-soft);color:var(--grape)}
+.comp{display:flex;gap:10px;align-items:center;background:var(--warn-soft);border-radius:10px;padding:8px;grid-column:1/-1}
+.comp img{width:56px;height:56px;object-fit:cover;border-radius:8px}
+.msg{grid-column:1/-1;display:flex;flex-direction:column;gap:6px}
+.msg textarea{font:.85rem var(--f-body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:190px;width:100%}
+select.resp{font:inherit;font-size:.82rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 6px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:.85rem;font-weight:700}
+label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.muted{color:var(--muted)} .small{font-size:.85rem}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:700;z-index:20;max-width:calc(100% - 32px)}
+.help{margin-top:16px;font-size:.88rem;color:var(--muted)}
+.help b{color:var(--ink)}
+@media (max-width:560px){.card{grid-template-columns:minmax(0,1fr)}.card .amt{text-align:left}}
+</style>
+</head>
+<body>
+<div id="loginView" hidden><div class="wrap" style="max-width:420px;padding-block:48px">
+  <form class="panel" id="loginForm">
+    <h2>El Parralito · Pagos</h2>
+    <p class="small muted" style="margin:0">Solo para los socios. Entra con el mismo correo y contraseña de la caja.</p>
+    <label class="f">Correo<input id="lgEmail" type="email" autocomplete="username" required></label>
+    <label class="f">Contraseña<input id="lgPass" type="password" autocomplete="current-password" minlength="6" required></label>
+    <button class="b pri">Entrar</button>
+    <div class="small" id="lgMsg" style="color:var(--bad)"></div>
+  </form>
+</div></div>
+<div id="noView" hidden><div class="wrap" style="max-width:460px;padding-block:48px"><div class="panel"><h2>Solo para socios</h2><p class="small muted" style="margin:0">Esta página muestra el dinero de las marcas, por eso solo la pueden abrir los socios.</p><button class="b salir">Salir</button></div></div></div>
+
+<div id="appView" hidden>
+<header class="top"><div class="wrap">
+  <div><h1>Pagos · El Parralito</h1><div class="per" id="perLbl"></div></div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select id="perSel" aria-label="Periodo"></select><a class="b sm" href="../caja/" style="text-decoration:none">Ir a la caja</a><button class="b sm salir" type="button">Salir</button></div>
+</div></header>
+<main class="wrap">
+  <div class="kp" id="kp"></div>
+  <div class="tools">
+    <input id="q" type="search" placeholder="Buscar marca, titular o celular">
+    <select id="fResp" aria-label="Responsable"></select>
+    <button class="b" id="reparto" type="button">Repartir pendientes entre socios</button>
+  </div>
+  <div class="tools seg" id="fEst" role="group" aria-label="Filtro"></div>
+  <div class="list" id="list"></div>
+  <div class="help">
+    <b>Cómo funciona:</b> a cada marca se le descuenta su tarifa del mes de lo que vendió. Si vendió más, <b>le pagamos la diferencia</b>; si vendió menos o nada, <b>nos paga lo que falta</b>. Así hay un solo movimiento por marca.
+    Toca <b>Mensaje</b> para copiar su resumen y mandarlo por WhatsApp, y cuando el dinero se mueva marca <b>Pagado</b> o <b>Cobrado</b>. Todo se guarda al instante y lo ven los tres socios.
+  </div>
+</main>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+(() => {
+  const SUPA_URL = "https://eyougzgrquztgrhlkain.supabase.co", SUPA_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV5b3VnemdycXV6dGdyaGxrYWluIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc3OTA1MjcsImV4cCI6MjEwMzM2NjUyN30.b_4ma8HLRGW2F0uFBBhu307F9KqOKz0hI4_LnhwOWJk";
+  const sb = supabase.createClient(SUPA_URL, SUPA_KEY);
+  const PORTAL_URL = location.origin + location.pathname.replace(/pagos\/?(index\.html)?$/, "") + "portal/";
+  const IMG = r => r ? SUPA_URL + "/storage/v1/object/public/parralito/" + r : "";
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const r2 = n => Math.round((+n || 0) * 100) / 100;
+  const bs = n => r2(n).toLocaleString("es-BO", {maximumFractionDigits: 2}) + " Bs";
+  const MESES = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+  const pad = n => String(n).padStart(2, "0");
+  const laPaz = () => new Date(new Date().toLocaleString("en-US", {timeZone: "America/La_Paz"}));
+  const perKey = d => { let y = d.getFullYear(), m = d.getMonth(); if (d.getDate() >= 29) { m++; if (m > 11) { m = 0; y++; } } return y + "-" + pad(m + 1); };
+  const perShift = (k, n) => { let [y, m] = k.split("-").map(Number); m += n; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return y + "-" + pad(m); };
+  // El 29 se liquida el periodo que terminó el 28 (el anterior al que está corriendo)
+  const PER_DEF = () => { const d = laPaz(); let k = perKey(d); if (d.getDate() >= 29) k = perShift(k, -1); return k < "2026-11" ? "2026-11" : k; };
+  const perLabel = k => { const [y, m] = k.split("-").map(Number); const pm = m === 1 ? 12 : m - 1; return "Ventas del 29 " + MESES[pm - 1] + " al 28 " + MESES[m - 1] + " · se paga el 29 " + MESES[m - 1] + " " + y; };
+  const tarLabel = k => { const [, m] = k.split("-").map(Number); const nm = m === 12 ? 1 : m + 1; return "del 29 " + MESES[m - 1] + " al 29 " + MESES[nm - 1]; };
+  const chk = ({data, error}) => { if (error) throw error; return data; };
+  let tt; const toast = t => { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(tt); tt = setTimeout(() => e.hidden = true, 3200); };
+  const fail = e => { console.error(e); toast("No se pudo guardar: " + (e?.message || "revisa la conexión")); };
+  async function todo(q) { const out = []; for (let i = 0; ; i += 1000) { const d = chk(await q().range(i, i + 999)); out.push(...d); if (d.length < 1000) return out; } }
+
+  const S = {per: PER_DEF(), uid: null, marcas: [], ventas: [], liq: {}, pagos: [], socios: [], rep: {}, f: "pend", resp: "todos", q: "", open: null, armed: null};
+  const KEY_REP = () => "pagos_reparto:" + S.per;
+
+  async function load() {
+    const [m, v, l, p, so, aj] = await Promise.all([
+      sb.from("marcas").select("id,n,nombre,titular,celular,espacio,tarifa,adelanto,saldo,saldo_pagado,activa,propia,creado,token,pin_hash"),
+      todo(() => sb.from("ventas").select("id,marca,nombre,cant,precio,total").eq("periodo", S.per).eq("anulada", false).order("id")),
+      sb.from("liquidaciones").select("*").eq("periodo", S.per),
+      sb.from("pagos").select("*").or("mes.eq." + S.per + ",estado.eq.por_verificar").order("fecha"),
+      sb.from("socios").select("user_id,nombre,rol").eq("rol", "socio"),
+      sb.from("ajustes").select("valor").eq("clave", KEY_REP()).maybeSingle()
+    ]);
+    S.marcas = chk(m).filter(x => x.activa !== false && !x.propia && !/^reserva/.test(x.id));
+    S.ventas = v; S.liq = {}; chk(l).forEach(x => S.liq[x.marca] = x);
+    S.pagos = chk(p); S.socios = (so.data || []);
+    try { S.rep = JSON.parse(aj.data?.valor || "{}"); } catch { S.rep = {}; }
+    render();
+  }
+
+  function calc(m) {
+    const vs = S.ventas.filter(v => v.marca === m.id);
+    const vend = r2(vs.reduce((a, v) => a + +v.total, 0));
+    const tar = +m.tarifa || 0;
+    const ps = S.pagos.filter(p => p.marca === m.id);
+    const conf = r2(ps.filter(p => p.mes === S.per && p.estado === "confirmado").reduce((a, p) => a + +p.monto, 0));
+    const rev = ps.filter(p => p.estado === "por_verificar");
+    const liq = S.liq[m.id];
+    const desc = liq ? +liq.descontado : Math.min(vend, Math.max(0, tar - conf));
+    const entregar = liq ? +liq.entregado : r2(vend - desc);
+    const cobrar = Math.max(0, r2(tar - conf - desc));
+    let est;
+    if (!tar && !vend) est = "nada";
+    else if (liq && cobrar <= 0) est = "listo";
+    else if (!liq && entregar > 0) est = "pagar";
+    else if (cobrar > 0) est = "cobrar";
+    else est = "listo";
+    if (!liq && vend > 0 && entregar <= 0 && cobrar <= 0) est = "liquidar"; // vendió justo su tarifa
+    return {vs, vend, tar, conf, rev, liq, desc, entregar, cobrar, est};
+  }
+
+  const nombreSocio = id => (S.socios.find(s => s.user_id === id)?.nombre || "").split(" ")[0] || "—";
+
+  function mensaje(m, x) {
+    const g = {}; x.vs.forEach(v => { const k = v.nombre + "|" + v.precio; g[k] = g[k] || {n: v.nombre, c: 0, t: 0}; g[k].c += v.cant; g[k].t += +v.total; });
+    const lines = Object.values(g).sort((a, b) => b.t - a.t).map(i => `• ${i.n} ×${i.c} — ${bs(i.t)}`);
+    const out = [`¡Hola${m.titular && !/por anotar/.test(m.titular) ? ", " + m.titular.split(" ")[0] : ""}! 🍇 Te pasamos tu resumen de El Parralito.`, ``, `*${m.nombre}*`, perLabel(S.per).split(" · ")[0], ``];
+    if (lines.length) out.push(`*Ventas:*`, ...lines, ``, `Total vendido: *${bs(x.vend)}*`); else out.push(`Este periodo no hubo ventas.`);
+    if (x.tar) out.push(`Tu espacio ${tarLabel(S.per)}: ${bs(x.tar)}` + (x.conf ? ` (ya pagaste ${bs(x.conf)})` : ""));
+    out.push(``);
+    if (x.entregar > 0) out.push(`Descontando tu espacio, *te corresponden ${bs(x.entregar)}*. ¿Nos pasas tu QR para transferirte? 😊`);
+    else if (x.cobrar > 0) out.push(x.vend > 0 ? `Descontando tus ventas, *te falta pagar ${bs(x.cobrar)}* por tu espacio.` : `*Te toca pagar ${bs(x.cobrar)}* por tu espacio.`, `Puedes pagar por QR y subir tu comprobante en tu página, o mandárnoslo por aquí.`);
+    else out.push(`Tu espacio ya está cubierto con tus ventas. ¡Estás al día! ✅`);
+    if (m.pin_hash && m.token) out.push(``, `Mira tus ventas cuando quieras: ${PORTAL_URL}?t=${m.token}`);
+    out.push(``, `¡Gracias por ser parte del Parralito! 💜`);
+    return out.join("\n");
+  }
+  const wa = (cel, txt) => { const n = String(cel || "").replace(/\D/g, ""); if (!n) return ""; return "https://wa.me/" + (n.length === 8 ? "591" + n : n) + "?text=" + encodeURIComponent(txt); };
+
+  function render() {
+    $("#perLbl").textContent = perLabel(S.per);
+    const opts = []; for (let k = "2026-11"; k <= perShift(PER_DEF(), 1); k = perShift(k, 1)) opts.push(k);
+    $("#perSel").innerHTML = opts.map(k => `<option value="${k}"${k === S.per ? " selected" : ""}>${MESES[+k.split("-")[1] - 1]} ${k.split("-")[0]}${k === PER_DEF() ? " (a pagar ahora)" : ""}</option>`).join("");
+    const all = S.marcas.map(m => ({m, ...calc(m)}));
+    const sum = (f, c) => r2(all.filter(c || (() => true)).reduce((a, x) => a + x[f], 0));
+    const act = all.filter(x => x.est !== "nada"), listos = act.filter(x => x.est === "listo").length;
+    const pagados = r2(all.filter(x => x.liq).reduce((a, x) => a + +x.liq.entregado, 0));
+    const cobrados = r2(S.pagos.filter(p => p.mes === S.per && p.estado === "confirmado" && p.origen === "socio").reduce((a, p) => a + +p.monto, 0));
+    $("#kp").innerHTML = `
+      <div class="t"><span>Vendido en el periodo</span><b>${bs(sum("vend"))}</b><small>${all.filter(x => x.vend > 0).length} marcas con ventas</small></div>
+      <div class="a"><span>Por pagar a marcas</span><b>${bs(sum("entregar", x => x.est === "pagar"))}</b><small>${all.filter(x => x.est === "pagar").length} marcas · ya pagado ${bs(pagados)}</small></div>
+      <div class="c"><span>Por cobrar a marcas</span><b>${bs(sum("cobrar", x => x.est === "cobrar"))}</b><small>${all.filter(x => x.est === "cobrar").length} marcas · ya cobrado ${bs(cobrados)}</small></div>
+      <div class="l"><span>Listas</span><b>${listos} / ${act.length}</b><div class="bar"><i style="width:${act.length ? Math.round(listos / act.length * 100) : 0}%"></i></div></div>`;
+    const n = k => all.filter(x => k === "pend" ? !["listo", "nada"].includes(x.est) : k === "rev" ? x.rev.length : x.est === k).length;
+    const F = [["pend", "Pendientes"], ["pagar", "Pagarles"], ["cobrar", "Cobrarles"], ["rev", "Comprobantes"], ["listo", "Listas"], ["todas", "Todas"]];
+    $("#fEst").innerHTML = F.map(([k, t]) => `<button class="b sm${S.f === k ? " on" : ""}" data-f="${k}" aria-pressed="${S.f === k}">${t}${k !== "todas" ? " · " + n(k) : ""}</button>`).join("");
+    $("#fResp").innerHTML = `<option value="todos">Todos los socios</option><option value="mias">Mis marcas</option>` + S.socios.map(s => `<option value="${esc(s.user_id)}">${esc(s.nombre)}</option>`).join("") + `<option value="sin">Sin responsable</option>`;
+    $("#fResp").value = S.resp;
+    const q = S.q.trim().toLowerCase();
+    let vis = all.filter(x => {
+      if (S.f === "pend" && ["listo", "nada"].includes(x.est)) return false;
+      if (S.f === "rev" && !x.rev.length) return false;
+      if (!["pend", "rev", "todas"].includes(S.f) && x.est !== S.f) return false;
+      const r = S.rep[x.m.id];
+      if (S.resp === "mias" && r !== S.uid) return false;
+      if (S.resp === "sin" && r) return false;
+      if (!["todos", "mias", "sin"].includes(S.resp) && r !== S.resp) return false;
+      return !q || [x.m.nombre, x.m.titular, x.m.celular, x.m.espacio].join(" ").toLowerCase().includes(q);
+    });
+    vis.sort((a, b) => (b.rev.length - a.rev.length) || ((a.m.n || 999) - (b.m.n || 999)));
+    $("#list").innerHTML = vis.length ? vis.map(card).join("") : `<p class="muted">No hay marcas en este filtro.</p>`;
+  }
+
+  function card(x) {
+    const m = x.m, id = esc(m.id), arm = k => S.armed === m.id + ":" + k;
+    const chip = {pagar: `<span class="chip g">Pagarle</span>`, cobrar: `<span class="chip warn">Cobrarle</span>`, listo: `<span class="chip ok">Lista ✓</span>`, liquidar: `<span class="chip g">Descontar</span>`, nada: `<span class="chip">Sin movimiento</span>`}[x.est];
+    const amt = x.est === "pagar" ? `${bs(x.entregar)}<small>le pagamos</small>` : x.est === "cobrar" ? `${bs(x.cobrar)}<small>nos paga</small>` : x.liq ? `${bs(x.liq.entregado)}<small>${+x.liq.entregado ? "pagado " + esc(x.liq.metodo) : "descontado"}</small>` : `—<small>${x.tar ? "" : "sin tarifa"}</small>`;
+    const esNueva = m.creado && m.creado.slice(0, 10) > perShift(S.per, -1) + "-28", entro = r2((+m.adelanto || 0) + (m.saldo_pagado ? +m.saldo || 0 : 0));
+    const nueva = esNueva ? `<span class="chip bad" title="Se registró en este periodo: revisa si lo que pagó al entrar ya cubre este mes">Entró este mes · pagó ${bs(entro)} al entrar</span>` : "";
+    const sinTar = !x.tar ? `<span class="chip bad">Tarifa por definir</span>` : "";
+    const resp = `<select class="resp" data-resp="${id}" aria-label="Responsable"><option value="">Responsable…</option>${S.socios.map(s => `<option value="${esc(s.user_id)}"${S.rep[m.id] === s.user_id ? " selected" : ""}>${esc(s.nombre.split(" ")[0])}</option>`).join("")}</select>`;
+    let acts = `<button class="b sm" data-msg="${id}">${S.open === m.id ? "Cerrar mensaje" : "Mensaje"}</button>`;
+    if (x.est === "pagar") acts += ["QR", "efectivo"].map(t => `<button class="b sm ${arm("p" + t) ? "okb" : "pri"}" data-pay="${id}" data-met="${t}">${arm("p" + t) ? "Confirmar: pagado " + bs(x.entregar) + " por " + t : "Pagado por " + t}</button>`).join("");
+    if (x.est === "cobrar") acts += ["QR", "efectivo"].map(t => `<button class="b sm ${arm("c" + t) ? "okb" : "pri"}" data-cob="${id}" data-met="${t}">${arm("c" + t) ? "Confirmar: cobrado " + bs(x.cobrar) + " por " + t : "Cobrado por " + t}</button>`).join("");
+    if (x.est === "cobrar" && esNueva && entro > 0) { const e = Math.min(entro, x.cobrar); acts += `<button class="b sm" data-ent="${id}" data-monto="${e}">${arm("e") ? "Confirmar: contar " + bs(e) : "Contar " + bs(e) + " pagados al entrar"}</button>`; }
+    if (x.est === "liquidar") acts += `<button class="b sm pri" data-pay="${id}" data-met="descuento">Descontar y marcar lista</button>`;
+    if (x.liq || x.conf) acts += `<button class="b sm" data-undo="${id}">${arm("u") ? "Confirmar deshacer" : "Deshacer"}</button>`;
+    acts += resp;
+    const comps = x.rev.map(p => `<div class="comp"><a href="${esc(IMG(p.comprobante))}" target="_blank" rel="noopener"><img src="${esc(IMG(p.comprobante))}" alt="Comprobante"></a><div style="flex:1;min-width:0"><b>Comprobante de ${bs(p.monto)}</b><div class="small muted">Subido ${new Date(p.fecha).toLocaleDateString("es-BO", {day: "2-digit", month: "short", timeZone: "America/La_Paz"})} · mes ${esc(p.mes)}</div></div><button class="b sm okb" data-pconf="${esc(p.id)}">Recibido</button><button class="b sm" data-prech="${esc(p.id)}">No llegó</button></div>`).join("");
+    const calcTxt = `vendió ${bs(x.vend)} − espacio ${bs(x.tar)}${x.conf ? " (ya pagó " + bs(x.conf) + ")" : ""}`;
+    const msg = S.open === m.id ? (() => { const t = mensaje(m, x), w = wa(m.celular, t); return `<div class="msg"><textarea readonly id="t_${id}">${esc(t)}</textarea><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="b sm pri" data-copy="${id}">Copiar mensaje</button>${w ? `<a class="b sm" href="${esc(w)}" target="_blank" rel="noopener" style="text-decoration:none">Abrir en WhatsApp</a>` : `<span class="chip bad">Falta el celular</span>`}<span class="small muted">Celular: ${esc(m.celular || "—")}</span></div></div>`; })() : "";
+    return `<div class="card${x.est === "listo" ? " done" : ""}"><div><div class="nm">${esc(m.nombre)} ${chip} ${x.rev.length ? `<span class="chip warn">Comprobante por revisar</span>` : ""} ${nueva} ${sinTar}</div><div class="meta">${esc([m.titular, m.celular, m.espacio].filter(Boolean).join(" · "))}</div><div class="calc">${calcTxt}${S.rep[m.id] ? " · a cargo de " + esc(nombreSocio(S.rep[m.id])) : ""}</div></div><div class="amt">${amt}</div>${comps}<div class="acts">${acts}</div>${msg}</div>`;
+  }
+
+  async function guardarRep() { chk(await sb.from("ajustes").upsert({clave: KEY_REP(), valor: JSON.stringify(S.rep)})); }
+
+  $("#list").addEventListener("change", async e => { const s = e.target.closest("[data-resp]"); if (!s) return; if (s.value) S.rep[s.dataset.resp] = s.value; else delete S.rep[s.dataset.resp]; try { await guardarRep(); render(); } catch (er) { fail(er); } });
+  $("#list").addEventListener("click", async e => {
+    const t = e.target.closest("button"); if (!t) return;
+    const d = t.dataset, mid = d.msg || d.pay || d.cob || d.undo || d.copy || d.ent;
+    const m = S.marcas.find(z => z.id === mid), x = m && calc(m);
+    try {
+      if (d.msg) { S.open = S.open === mid ? null : mid; return render(); }
+      if (d.copy) { const ta = $("#t_" + CSS.escape(mid)); try { await navigator.clipboard.writeText(ta.value); toast("Mensaje copiado"); } catch { ta.select(); toast("Selecciona y copia el texto"); } return; }
+      if (d.pay) {
+        const k = mid + ":p" + d.met; if (d.met !== "descuento" && S.armed !== k) { S.armed = k; return render(); }
+        S.armed = null; t.disabled = true;
+        chk(await sb.from("liquidaciones").upsert({periodo: S.per, marca: mid, vendido: x.vend, descontado: x.desc, entregado: x.entregar, metodo: d.met, por: S.uid}));
+        toast(d.met === "descuento" ? "Marcada como lista" : "Pago registrado: " + m.nombre); return load();
+      }
+      if (d.cob) {
+        const k = mid + ":c" + d.met; if (S.armed !== k) { S.armed = k; return render(); }
+        S.armed = null; t.disabled = true;
+        if (!x.liq && x.vend > 0) chk(await sb.from("liquidaciones").upsert({periodo: S.per, marca: mid, vendido: x.vend, descontado: x.desc, entregado: 0, metodo: "descuento", por: S.uid}));
+        else if (!x.liq) chk(await sb.from("liquidaciones").upsert({periodo: S.per, marca: mid, vendido: 0, descontado: 0, entregado: 0, metodo: "sin ventas", por: S.uid}));
+        chk(await sb.from("pagos").insert({marca: mid, mes: S.per, monto: x.cobrar, estado: "confirmado", origen: "socio", verificado: new Date().toISOString(), por: S.uid, comprobante: "metodo:" + d.met}));
+        toast("Cobro registrado: " + m.nombre); return load();
+      }
+      if (d.ent) {
+        const k = mid + ":e"; if (S.armed !== k) { S.armed = k; return render(); }
+        S.armed = null; t.disabled = true;
+        chk(await sb.from("pagos").insert({marca: mid, mes: S.per, monto: +d.monto, estado: "confirmado", origen: "socio", verificado: new Date().toISOString(), por: S.uid, comprobante: "metodo:al registrarse"}));
+        toast("Pago inicial contado: " + m.nombre); return load();
+      }
+      if (d.undo) {
+        const k = mid + ":u"; if (S.armed !== k) { S.armed = k; return render(); }
+        S.armed = null; t.disabled = true;
+        chk(await sb.from("liquidaciones").delete().eq("periodo", S.per).eq("marca", mid));
+        chk(await sb.from("pagos").delete().eq("marca", mid).eq("mes", S.per).eq("origen", "socio"));
+        toast("Deshecho"); return load();
+      }
+      if (d.pconf) { chk(await sb.from("pagos").update({estado: "confirmado", verificado: new Date().toISOString(), por: S.uid}).eq("id", d.pconf)); toast("Comprobante confirmado"); return load(); }
+      if (d.prech) { chk(await sb.from("pagos").update({estado: "rechazado", verificado: new Date().toISOString(), por: S.uid}).eq("id", d.prech)); toast("Marcado como no recibido"); return load(); }
+    } catch (er) { fail(er); load(); }
+  });
+  $("#fEst").addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) { S.f = b.dataset.f; S.armed = null; render(); } });
+  $("#q").addEventListener("input", e => { S.q = e.target.value; render(); });
+  $("#fResp").addEventListener("change", e => { S.resp = e.target.value; render(); });
+  $("#perSel").addEventListener("change", e => { S.per = e.target.value; S.open = null; load().catch(fail); });
+  $("#reparto").addEventListener("click", async () => {
+    if (!S.socios.length) return toast("No hay socios registrados");
+    const pend = S.marcas.map(m => ({m, ...calc(m)})).filter(x => !["listo", "nada"].includes(x.est) && !S.rep[x.m.id]).sort((a, b) => (a.m.n || 999) - (b.m.n || 999));
+    if (!pend.length) return toast("Todas las pendientes ya tienen responsable");
+    const cuenta = {}; S.socios.forEach(s => cuenta[s.user_id] = Object.values(S.rep).filter(v => v === s.user_id).length);
+    pend.forEach(x => { const s = S.socios.slice().sort((a, b) => cuenta[a.user_id] - cuenta[b.user_id])[0]; S.rep[x.m.id] = s.user_id; cuenta[s.user_id]++; });
+    try { await guardarRep(); toast(pend.length + " marcas repartidas"); render(); } catch (er) { fail(er); }
+  });
+  document.querySelectorAll(".salir").forEach(b => b.addEventListener("click", async () => { await sb.auth.signOut({scope: "local"}); location.reload(); }));
+  $("#loginForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const {error} = await sb.auth.signInWithPassword({email: $("#lgEmail").value.trim(), password: $("#lgPass").value});
+    if (error) { $("#lgMsg").textContent = /Invalid login/i.test(error.message) ? "Correo o contraseña incorrectos." : error.message; return; }
+    start();
+  });
+
+  let rt;
+  async function start() {
+    const {data: {session}} = await sb.auth.getSession();
+    if (!session) { $("#loginView").hidden = false; return; }
+    S.uid = session.user.id;
+    const rol = (await sb.rpc("mi_rol")).data;
+    $("#loginView").hidden = true;
+    if (rol !== "socio") { $("#noView").hidden = false; return; }
+    $("#appView").hidden = false;
+    await load().catch(fail);
+    sb.channel("pagos").on("postgres_changes", {event: "*", schema: "public", table: "liquidaciones"}, () => { clearTimeout(rt); rt = setTimeout(() => load().catch(fail), 400); })
+      .on("postgres_changes", {event: "*", schema: "public", table: "pagos"}, () => { clearTimeout(rt); rt = setTimeout(() => load().catch(fail), 400); })
+      .on("postgres_changes", {event: "*", schema: "public", table: "ajustes"}, p => { if ((p.new?.clave || p.old?.clave) === KEY_REP()) { clearTimeout(rt); rt = setTimeout(() => load().catch(fail), 400); } }).subscribe();
+  }
+  start().catch(fail);
+})();
+</script>
+</body>
+</html>

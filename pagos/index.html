@@ -211,7 +211,7 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
     const cobrados = r2(S.pagos.filter(p => p.mes === S.per && p.estado === "confirmado" && p.origen === "socio").reduce((a, p) => a + +p.monto, 0));
     $("#kp").innerHTML = `
       <div class="t"><span>Vendido en el periodo</span><b>${bs(sum("vend"))}</b><small>${all.filter(x => x.vend > 0).length} marcas con ventas</small></div>
-      <div class="a"><span>Por pagar a marcas</span><b>${bs(sum("entregar", x => x.est === "pagar"))}</b><small>${all.filter(x => x.est === "pagar").length} marcas · ya pagado ${bs(pagados)}</small></div>
+      <div class="a"><span>Dinero que debemos a las marcas</span><b>${bs(sum("vend", x => !x.liq))}</b><small>${all.filter(x => !x.liq && x.vend > 0).length} marcas por liquidar · ya liquidado ${bs(sum("vend", x => x.liq))}</small></div>
       <div class="c"><span>Por cobrar a marcas</span><b>${bs(sum("cobrar", x => x.est === "cobrar"))}</b><small>${all.filter(x => x.est === "cobrar").length} marcas · ya cobrado ${bs(cobrados)}</small></div>
       <div class="l"><span>Listas</span><b>${listos} / ${act.length}</b><div class="bar"><i style="width:${act.length ? Math.round(listos / act.length * 100) : 0}%"></i></div></div>`;
     const n = k => all.filter(x => k === "pend" ? !["listo", "nada"].includes(x.est) : k === "rev" ? x.rev.length : x.est === k).length;

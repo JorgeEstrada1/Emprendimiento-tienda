@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Caja El Parralito</title>
 <meta name="robots" content="noindex">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@500;700&display=swap" media="print" onload="this.media='all'">
 <style>
 [hidden]{display:none!important}
 form.panel label.f{flex:none}.panel>label.f{flex:none}td.num b{white-space:nowrap}
@@ -642,9 +642,10 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     }
     try { await Promise.all(Object.values(loaders).map(f => f())); } catch (e) { fail(e); }
     sb.channel("caja").on("postgres_changes", {event: "*", schema: "public"}, p => { if (loaders[p.table]) refresh(p.table); }).subscribe();
-    setInterval(() => refresh("ventas", "productos"), 60000);
+    setInterval(() => { if (!document.hidden) refresh("ventas", "productos"); }, 60000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh("ventas", "productos"); });
     // Si un socio cerró esta sesión desde otro lado, se cierra aquí también
-    setInterval(async () => { try { const {data, error} = await sb.rpc("mi_rol"); if (!error && !data) { await sb.auth.signOut({scope: "local"}); showLogin(); toast("Tu sesión se cerró. Vuelve a ingresar."); } } catch {} }, 30000);
+    setInterval(async () => { if (document.hidden) return; try { const {data, error} = await sb.rpc("mi_rol"); if (!error && !data) { await sb.auth.signOut({scope: "local"}); showLogin(); toast("Tu sesión se cerró. Vuelve a ingresar."); } } catch {} }, 30000);
     render();
   }
   $("#loginForm").addEventListener("submit", async e => {
@@ -719,15 +720,15 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     return list.find(m => (m.nombre + " · " + m.espacio).toLowerCase() === v) || list.find(m => m.nombre.toLowerCase() === v) || list.find(m => (m.prefijo || "").toLowerCase() === v) || list.find(m => m.nombre.toLowerCase().includes(v) || (m.espacio || "").toLowerCase().includes(v)) || null;
   }
   $("#cajaMarca").addEventListener("input", e => { const m = marcaFromInput(e.target.value); S.marcaCaja = m ? m.id : null; if (m) $("#cajaQ").value = ""; renderCaja(); });
-  $("#cajaQ").addEventListener("input", () => renderCaja());
+  let cqT; $("#cajaQ").addEventListener("input", () => { clearTimeout(cqT); cqT = setTimeout(renderCaja, 180); });
   function renderCaja() {
-    $("#dlMarcas").innerHTML = marcasOrden().map(m => `<option value="${esc(m.nombre + " · " + m.espacio)}"></option>`).join("");
+    const dl = marcasOrden().map(m => `<option value="${esc(m.nombre + " · " + m.espacio)}"></option>`).join(""); if ($("#dlMarcas").__h !== dl) { $("#dlMarcas").innerHTML = dl; $("#dlMarcas").__h = dl; }
     const box = $("#cajaProds"); let boxHTML = "";
     const cq = ($("#cajaQ")?.value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
     const card = (p, conMarca) => `<button class="prod" data-add="${esc(p.id)}" ${p.stock <= 0 ? "disabled" : ""}>${p.foto ? `<img src="${esc(IMG(p.foto))}" alt="" loading="lazy">` : ""}${conMarca ? `<span class="m">${esc(S.marcas[p.marca]?.nombre || "")}</span>` : ""}<span class="small muted num">${esc(p.codigo || "")}</span><span>${esc(p.nombre)}</span>${(pr => pr ? `<span class="p"><s class="muted small">${bs(p.precio)}</s> ${bs(precioPromo(+p.precio, pr))}</span><span class="chip warn">${esc(pr.nombre)} −${pr.pct}%</span>` : `<span class="p">${bs(p.precio)}</span>`)(promoDe(p.id))}<span class="s">Stock: ${p.stock}</span></button>`;
     if (cq.length >= 2) {
       const nn = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-      const hits = Object.values(S.productos).filter(p => S.marcas[p.marca]?.activa !== false && (nn(p.nombre).includes(cq) || nn(p.codigo).includes(cq) || nn(S.marcas[p.marca]?.nombre).includes(cq))).sort((a, b) => (b.stock > 0) - (a.stock > 0) || a.nombre.localeCompare(b.nombre, "es"));
+      const hits = Object.values(S.productos).filter(p => S.marcas[p.marca]?.activa !== false && (p.__k ??= nn(p.nombre) + "\u0001" + nn(p.codigo) + "\u0001" + nn(S.marcas[p.marca]?.nombre)).includes(cq)).sort((a, b) => (b.stock > 0) - (a.stock > 0) || a.nombre.localeCompare(b.nombre, "es"));
       boxHTML = hits.length ? `<div class="small muted" style="margin:4px 0 6px">${hits.length} ${hits.length === 1 ? "producto" : "productos"}${hits.length > 120 ? " · mostrando 120, escribe más para afinar" : ""}</div><div class="prods">${hits.slice(0, 120).map(p => card(p, true)).join("")}</div>` : `<div class="empty">No encontramos «${esc($("#cajaQ").value)}». Prueba con otra palabra o usa «Producto sin registrar».</div>`;
     }
     else if (!S.marcaCaja) boxHTML = `<div class="empty">Elige una marca o busca el producto por nombre. Si todavía no lo registraron, usa «Producto sin registrar».</div>`;

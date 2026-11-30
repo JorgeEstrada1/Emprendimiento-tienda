@@ -517,8 +517,10 @@ label.f{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:1re
       const conf = ps.filter(p => p.estado === "confirmado").reduce((a, p) => a + +p.monto, 0);
       const rev = ps.filter(p => p.estado === "por_verificar").reduce((a, p) => a + +p.monto, 0);
       const liq = D.liquidaciones.find(l => l.periodo === k); const desc = liq ? +liq.descontado : 0;
-      let pagado = conf + desc; if (k === "2026-10") pagado += +m.adelanto + (m.saldo_pagado ? +m.saldo : 0);
-      out.push({k, tarifa: +m.tarifa, pagado, rev, desc, conf, falta: Math.max(0, +m.tarifa - pagado), futuro: k > ultimo});
+      let pagado = conf + desc, tarifa = +m.tarifa;
+      // Primer mes: lo acordado fue adelanto + saldo (prorrateado por los días que entró), no la tarifa mensual completa
+      if (k === "2026-10") { pagado += +m.adelanto + (m.saldo_pagado ? +m.saldo : 0); const prim = +m.adelanto + +m.saldo; if (prim > 0) tarifa = prim; }
+      out.push({k, tarifa, pagado, rev, desc, conf, falta: Math.max(0, tarifa - pagado), futuro: k > ultimo});
     }
     return out;
   }

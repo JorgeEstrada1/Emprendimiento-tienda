@@ -138,6 +138,10 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
   const perShift = (k, n) => { let [y, m] = k.split("-").map(Number); m += n; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return y + "-" + pad(m); };
   // El 29 se liquida el periodo que terminó el 28 (el anterior al que está corriendo)
   const PER_DEF = () => { const d = laPaz(); let k = perKey(d); if (d.getDate() >= 29) k = perShift(k, -1); return k < "2026-11" ? "2026-11" : k; };
+  const MESL = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+  // Nombre del mes de ESPACIO que se cobra en este cierre (el cierre del 29 nov cobra diciembre)
+  const espMes = k => { let [y, m] = k.split("-").map(Number); m++; if (m > 12) { m = 1; y++; } return {nom: MESL[m - 1], y}; };
+  const cabLabel = k => { const e = espMes(k), [, m] = k.split("-").map(Number), pm = m === 1 ? 12 : m - 1; return "Mes de " + e.nom.toLowerCase() + " " + e.y + ": espacio " + tarLabel(k) + " · se descuentan las ventas del 29 " + MESES[pm - 1] + " al 28 " + MESES[m - 1]; };
   const perLabel = k => { const [y, m] = k.split("-").map(Number); const pm = m === 1 ? 12 : m - 1; return "Ventas del 29 " + MESES[pm - 1] + " al 28 " + MESES[m - 1] + " · se paga el 29 " + MESES[m - 1] + " " + y; };
   const tarLabel = k => { const [, m] = k.split("-").map(Number); const nm = m === 12 ? 1 : m + 1; return "del 29 " + MESES[m - 1] + " al 29 " + MESES[nm - 1]; };
   const chk = ({data, error}) => { if (error) throw error; return data; };
@@ -214,9 +218,9 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
   const wa = (cel, txt) => { const n = String(cel || "").replace(/\D/g, ""); if (!n) return ""; return "https://wa.me/" + (n.length === 8 ? "591" + n : n) + "?text=" + encodeURIComponent(txt); };
 
   function render() {
-    $("#perLbl").textContent = perLabel(S.per);
+    $("#perLbl").textContent = cabLabel(S.per);
     const opts = []; for (let k = "2026-11"; k <= perShift(PER_DEF(), 1); k = perShift(k, 1)) opts.push(k);
-    $("#perSel").innerHTML = opts.map(k => `<option value="${k}"${k === S.per ? " selected" : ""}>${MESES[+k.split("-")[1] - 1]} ${k.split("-")[0]}${k === PER_DEF() ? " (a pagar ahora)" : ""}</option>`).join("");
+    $("#perSel").innerHTML = opts.map(k => `<option value="${k}"${k === S.per ? " selected" : ""}>${espMes(k).nom} ${espMes(k).y}${k === PER_DEF() ? " (cobro actual)" : ""}</option>`).join("");
     const todas = S.marcas.map(m => ({m, ...calc(m)}));
     const rets = todas.filter(x => x.ret), all = todas.filter(x => !x.ret);
     const rPend = rets.filter(x => !x.liq && x.vend > 0), rSinRetirar = rets.filter(x => !x.ret.retirado);

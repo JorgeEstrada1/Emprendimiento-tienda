@@ -42,7 +42,7 @@ h2{font-family:var(--f-display);font-weight:600;font-size:1.2rem;margin:0}
 .kp span{display:block;font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:700}
 .kp b{display:block;font-family:var(--f-num);font-size:1.55rem;line-height:1.2;margin-top:2px}
 .kp small{color:var(--muted)}
-.kp .a{border-left:5px solid var(--grape)} .kp .c{border-left:5px solid var(--warn)} .kp .l{border-left:5px solid var(--ok)} .kp .t{border-left:5px solid var(--ink)}
+.kp .g{border-left:5px solid var(--ok)} .kp .f{border-left:5px solid var(--bad)} .kp .a{border-left:5px solid var(--grape)} .kp .c{border-left:5px solid var(--warn)} .kp .l{border-left:5px solid var(--ok)} .kp .t{border-left:5px solid var(--ink)}
 .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--ok)}
 .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:16px}
 .tools input,.tools select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-width:0}
@@ -226,10 +226,17 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
     const act = all.filter(x => x.est !== "nada"), listos = act.filter(x => x.est === "listo").length;
     const pagados = r2(all.filter(x => x.liq).reduce((a, x) => a + +x.liq.entregado, 0));
     const cobrados = r2(S.pagos.filter(p => p.mes === S.per && p.estado === "confirmado" && p.origen === "socio").reduce((a, p) => a + +p.monto, 0));
+    // Ganancia de la tienda = espacios ya cubiertos (descontados de ventas + pagados por QR/efectivo)
+    const ganDesc = r2(all.reduce((a, x) => a + (x.liq ? +x.liq.descontado : 0), 0));
+    const ganCob = r2(all.reduce((a, x) => a + x.conf, 0));
+    const ganado = r2(ganDesc + ganCob), meta = r2(all.reduce((a, x) => a + x.tar, 0));
+    const falta = r2(all.reduce((a, x) => a + Math.max(0, x.tar - x.conf - (x.liq ? +x.liq.descontado : 0)), 0));
     $("#kp").innerHTML = `
       <div class="t"><span>Vendido en el periodo</span><b>${bs(sum("vend"))}</b><small>${all.filter(x => x.vend > 0).length} marcas con ventas</small></div>
       <div class="a"><span>Dinero que debemos a las marcas</span><b>${bs(sum("vend", x => !x.liq))}</b><small>${all.filter(x => !x.liq && x.vend > 0).length} marcas por liquidar${rPend.length ? " · + " + bs(rPend.reduce((a, x) => a + x.vend, 0)) + " a las que se retiran" : ""} · ya liquidado ${bs(sum("vend", x => x.liq))}</small></div>
       <div class="c"><span>Por cobrar a marcas</span><b>${bs(sum("cobrar", x => x.est === "cobrar"))}</b><small>${all.filter(x => x.est === "cobrar").length} marcas · ya cobrado ${bs(cobrados)}</small></div>
+      <div class="g"><span>Lo que vamos ganando (espacios)</span><b>${bs(ganado)}</b><small>${bs(ganDesc)} descontado de ventas · ${bs(ganCob)} cobrado</small></div>
+      <div class="f"><span>Nos falta recibir</span><b>${bs(falta)}</b><small>de ${bs(meta)} en espacios del mes · ${meta ? Math.round(ganado / meta * 100) : 0}% logrado</small></div>
       <div class="l"><span>Listas</span><b>${listos} / ${act.length}</b><div class="bar"><i style="width:${act.length ? Math.round(listos / act.length * 100) : 0}%"></i></div></div>`;
     const n = k => all.filter(x => k === "pend" ? !["listo", "nada"].includes(x.est) : k === "rev" ? x.rev.length : x.est === k).length;
     const F = [["pend", "Pendientes"], ["pagar", "Pagarles"], ["cobrar", "Cobrarles"], ["rev", "Comprobantes"], ["listo", "Listas"], ["todas", "Todas"]];

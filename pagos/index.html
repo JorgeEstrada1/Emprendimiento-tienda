@@ -141,7 +141,8 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
   const MESL = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
   // Nombre del mes de ESPACIO que se cobra en este cierre (el cierre del 29 nov cobra diciembre)
   const espMes = k => { let [y, m] = k.split("-").map(Number); m++; if (m > 12) { m = 1; y++; } return {nom: MESL[m - 1], y}; };
-  const cabLabel = k => { const e = espMes(k), [, m] = k.split("-").map(Number), pm = m === 1 ? 12 : m - 1; return "Mes de " + e.nom.toLowerCase() + " " + e.y + ": espacio " + tarLabel(k) + " · se descuentan las ventas del 29 " + MESES[pm - 1] + " al 28 " + MESES[m - 1]; };
+  const venMes = k => { const [y, m] = k.split("-").map(Number); return {nom: MESL[m - 1], y}; };
+  const cabLabel = k => { const e = espMes(k), v = venMes(k), [, m] = k.split("-").map(Number), pm = m === 1 ? 12 : m - 1; return "Ventas de " + v.nom.toLowerCase() + " (29 " + MESES[pm - 1] + " al 28 " + MESES[m - 1] + ") · Espacio de " + e.nom.toLowerCase() + " (" + tarLabel(k).replace("del ", "") + ")"; };
   const perLabel = k => { const [y, m] = k.split("-").map(Number); const pm = m === 1 ? 12 : m - 1; return "Ventas del 29 " + MESES[pm - 1] + " al 28 " + MESES[m - 1] + " · se paga el 29 " + MESES[m - 1] + " " + y; };
   const tarLabel = k => { const [, m] = k.split("-").map(Number); const nm = m === 12 ? 1 : m + 1; return "del 29 " + MESES[m - 1] + " al 29 " + MESES[nm - 1]; };
   const chk = ({data, error}) => { if (error) throw error; return data; };
@@ -220,7 +221,7 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
   function render() {
     $("#perLbl").textContent = cabLabel(S.per);
     const opts = []; for (let k = "2026-11"; k <= perShift(PER_DEF(), 1); k = perShift(k, 1)) opts.push(k);
-    $("#perSel").innerHTML = opts.map(k => `<option value="${k}"${k === S.per ? " selected" : ""}>${espMes(k).nom} ${espMes(k).y}${k === PER_DEF() ? " (cobro actual)" : ""}</option>`).join("");
+    $("#perSel").innerHTML = opts.map(k => `<option value="${k}"${k === S.per ? " selected" : ""}>Cierre 29 ${MESES[+k.split("-")[1] - 1]}: ventas de ${venMes(k).nom.toLowerCase()} · espacio de ${espMes(k).nom.toLowerCase()}${k === PER_DEF() ? " (actual)" : ""}</option>`).join("");
     const todas = S.marcas.map(m => ({m, ...calc(m)}));
     const rets = todas.filter(x => x.ret), all = todas.filter(x => !x.ret);
     const rPend = rets.filter(x => !x.liq && x.vend > 0), rSinRetirar = rets.filter(x => !x.ret.retirado);
@@ -236,11 +237,11 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
     const ganado = r2(ganDesc + ganCob), meta = r2(all.reduce((a, x) => a + x.tar, 0));
     const falta = r2(all.reduce((a, x) => a + Math.max(0, x.tar - x.conf - (x.liq ? +x.liq.descontado : 0)), 0));
     $("#kp").innerHTML = `
-      <div class="t"><span>Vendido en el periodo</span><b>${bs(sum("vend"))}</b><small>${all.filter(x => x.vend > 0).length} marcas con ventas</small></div>
+      <div class="t"><span>Ventas de ${venMes(S.per).nom.toLowerCase()}</span><b>${bs(sum("vend"))}</b><small>${all.filter(x => x.vend > 0).length} marcas con ventas</small></div>
       <div class="a"><span>Dinero que debemos a las marcas</span><b>${bs(sum("vend", x => !x.liq))}</b><small>${all.filter(x => !x.liq && x.vend > 0).length} marcas por liquidar${rPend.length ? " · + " + bs(rPend.reduce((a, x) => a + x.vend, 0)) + " a las que se retiran" : ""} · ya liquidado ${bs(sum("vend", x => x.liq))}</small></div>
       <div class="c"><span>Por cobrar a marcas</span><b>${bs(sum("cobrar", x => x.est === "cobrar"))}</b><small>${all.filter(x => x.est === "cobrar").length} marcas · ya cobrado ${bs(cobrados)}</small></div>
-      <div class="g"><span>Lo que vamos ganando (espacios)</span><b>${bs(ganado)}</b><small>${bs(ganDesc)} descontado de ventas · ${bs(ganCob)} cobrado</small></div>
-      <div class="f"><span>Nos falta recibir</span><b>${bs(falta)}</b><small>de ${bs(meta)} en espacios ${tarLabel(S.per)} · ${meta ? Math.round(ganado / meta * 100) : 0}% logrado</small></div>
+      <div class="g"><span>Ganado en espacios de ${espMes(S.per).nom.toLowerCase()}</span><b>${bs(ganado)}</b><small>${bs(ganDesc)} descontado de ventas · ${bs(ganCob)} cobrado</small></div>
+      <div class="f"><span>Falta cobrar espacios de ${espMes(S.per).nom.toLowerCase()}</span><b>${bs(falta)}</b><small>de ${bs(meta)} en espacios ${tarLabel(S.per)} · ${meta ? Math.round(ganado / meta * 100) : 0}% logrado</small></div>
       <div class="l"><span>Listas</span><b>${listos} / ${act.length}</b><div class="bar"><i style="width:${act.length ? Math.round(listos / act.length * 100) : 0}%"></i></div></div>`;
     const n = k => all.filter(x => k === "pend" ? !["listo", "nada"].includes(x.est) : k === "rev" ? x.rev.length : x.est === k).length;
     const F = [["pend", "Pendientes"], ["pagar", "Pagarles"], ["cobrar", "Cobrarles"], ["rev", "Comprobantes"], ["listo", "Listas"], ["todas", "Todas"]];
@@ -282,9 +283,9 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
     } else if (!x.liq) acts += `<button class="b sm" data-ret="${id}">${arm("r") ? "Confirmar: se retira" : "Se retira"}</button>`;
     acts += resp;
     const comps = x.rev.map(p => `<div class="comp"><a href="${esc(IMG(p.comprobante))}" target="_blank" rel="noopener"><img src="${esc(IMG(p.comprobante))}" alt="Comprobante"></a><div style="flex:1;min-width:0"><b>Comprobante de ${bs(p.monto)}</b><div class="small muted">Subido ${new Date(p.fecha).toLocaleDateString("es-BO", {day: "2-digit", month: "short", timeZone: "America/La_Paz"})} · mes ${esc(p.mes)}</div></div><button class="b sm okb" data-pconf="${esc(p.id)}">Recibido</button><button class="b sm" data-prech="${esc(p.id)}">No llegó</button></div>`).join("");
-    const calcTxt = x.ret ? `vendió ${bs(x.vend)} · se retira, sin descuento de espacio` : `vendió ${bs(x.vend)} − espacio ${bs(x.tar)}${x.conf ? " (ya pagó " + bs(x.conf) + ")" : ""}`;
+    const calcTxt = x.ret ? `ventas de ${venMes(S.per).nom.toLowerCase()} ${bs(x.vend)} · se retira, sin descuento de espacio` : `ventas de ${venMes(S.per).nom.toLowerCase()} ${bs(x.vend)} − espacio de ${espMes(S.per).nom.toLowerCase()} ${bs(x.tar)}${x.conf ? " (ya pagó " + bs(x.conf) + ")" : ""}`;
     const cubierto = r2((x.liq ? +x.liq.descontado : 0) + x.conf), mesSig = tarLabel(S.per);
-    const espTxt = x.ret || !x.tar ? "" : cubierto >= x.tar ? `<div class="small" style="color:var(--ok);font-weight:700">✓ Espacio ${mesSig} pagado (${bs(cubierto)}${x.liq && +x.liq.descontado ? ": " + bs(x.liq.descontado) + " de ventas" : ""}${x.conf ? (x.liq && +x.liq.descontado ? " + " : ": ") + bs(x.conf) + " por QR/efectivo" : ""})</div>` : `<div class="small" style="color:var(--warn);font-weight:700">Espacio ${mesSig}: falta ${bs(x.tar - cubierto)}${cubierto ? " (lleva " + bs(cubierto) + ")" : ""}</div>`;
+    const espTxt = x.ret || !x.tar ? "" : cubierto >= x.tar ? `<div class="small" style="color:var(--ok);font-weight:700">✓ Espacio de ${espMes(S.per).nom.toLowerCase()} pagado (${bs(cubierto)}${x.liq && +x.liq.descontado ? ": " + bs(x.liq.descontado) + " de ventas" : ""}${x.conf ? (x.liq && +x.liq.descontado ? " + " : ": ") + bs(x.conf) + " por QR/efectivo" : ""})</div>` : `<div class="small" style="color:var(--warn);font-weight:700">Espacio de ${espMes(S.per).nom.toLowerCase()}: falta ${bs(x.tar - cubierto)}${cubierto ? " (lleva " + bs(cubierto) + ")" : ""}</div>`;
     const msg = S.open === m.id ? (() => { const t = mensaje(m, x), w = wa(m.celular, t); return `<div class="msg"><textarea readonly id="t_${id}">${esc(t)}</textarea><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="b sm pri" data-copy="${id}">Copiar mensaje</button>${w ? `<a class="b sm" href="${esc(w)}" target="_blank" rel="noopener" style="text-decoration:none">Abrir en WhatsApp</a>` : `<span class="chip bad">Falta el celular</span>`}<span class="small muted">Celular: ${esc(m.celular || "—")}</span></div></div>`; })() : "";
     return `<div class="card${x.est === "listo" ? " done" : ""}"><div><div class="nm">${esc(m.nombre)} ${chip} ${x.rev.length ? `<span class="chip warn">Comprobante por revisar</span>` : ""} ${nueva} ${sinTar}</div><div class="meta">${esc([m.titular, m.celular, m.espacio].filter(Boolean).join(" · "))}</div><div class="calc">${calcTxt}${S.rep[m.id] ? " · a cargo de " + esc(nombreSocio(S.rep[m.id])) : ""}</div>${espTxt}</div><div class="amt">${amt}</div>${comps}<div class="acts">${acts}</div>${msg}</div>`;
   }

@@ -113,8 +113,7 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
   <div class="tools seg" id="fEst" role="group" aria-label="Filtro"></div>
   <div class="list" id="list"></div>
   <div class="help">
-    <b>Cómo funciona:</b> a cada marca se le descuenta su tarifa del mes de lo que vendió. Si vendió más, <b>le pagamos la diferencia</b>; si vendió menos o nada, <b>nos paga lo que falta</b>. Así hay un solo movimiento por marca.
-    Toca <b>Mensaje</b> para copiar su resumen y mandarlo por WhatsApp, y cuando el dinero se mueva marca <b>Pagado</b> o <b>Cobrado</b>. Todo se guarda al instante y lo ven los tres socios.
+    <b>Cómo funciona:</b> en el selector de arriba eliges el mes. <b>Noviembre · Ventas</b> muestra lo que vendió cada emprendedor y lo que le pagamos (ya descontado su alquiler). <b>Diciembre · Alquiler</b> muestra lo que nos pagan por su espacio del 29 nov al 29 dic: lo que salió de sus ventas más lo que pagaron por QR o en efectivo. Todo se guarda al instante y lo ven los socios.
   </div>
 </main>
 </div>
@@ -150,7 +149,7 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
   const fail = e => { console.error(e); toast("No se pudo guardar: " + (e?.message || "revisa la conexión")); };
   async function todo(q) { const out = []; for (let i = 0; ; i += 1000) { const d = chk(await q().range(i, i + 999)); out.push(...d); if (d.length < 1000) return out; } }
 
-  const S = {per: PER_DEF(), uid: null, marcas: [], ventas: [], liq: {}, pagos: [], socios: [], rep: {}, ret: {}, f: "pend", resp: "todos", q: "", open: null, armed: null};
+  const S = {per: PER_DEF(), uid: null, marcas: [], ventas: [], liq: {}, pagos: [], socios: [], rep: {}, ret: {}, modo: "alquiler", f: "pend", resp: "todos", q: "", open: null, armed: null};
   const KEY_REP = () => "pagos_reparto:" + S.per;
   const KEY_RET = () => "pagos_retiros:" + S.per;
 
@@ -219,40 +218,46 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
   const wa = (cel, txt) => { const n = String(cel || "").replace(/\D/g, ""); if (!n) return ""; return "https://wa.me/" + (n.length === 8 ? "591" + n : n) + "?text=" + encodeURIComponent(txt); };
 
   function render() {
-    $("#perLbl").textContent = cabLabel(S.per);
+    const V = S.modo === "ventas", vm = venMes(S.per).nom, em = espMes(S.per).nom;
+    $("#perLbl").textContent = V ? `${vm} ${venMes(S.per).y} · ventas del 29 ${MESES[(+S.per.split("-")[1] + 10) % 12]} al 28 ${MESES[+S.per.split("-")[1] - 1]} y lo que les pagamos a los emprendedores` : `${em} ${espMes(S.per).y} · alquiler de espacios ${tarLabel(S.per)} (lo que nos pagan)`;
     const opts = []; for (let k = "2026-11"; k <= perShift(PER_DEF(), 1); k = perShift(k, 1)) opts.push(k);
-    $("#perSel").innerHTML = opts.map(k => `<option value="${k}"${k === S.per ? " selected" : ""}>Cierre 29 ${MESES[+k.split("-")[1] - 1]}: ventas de ${venMes(k).nom.toLowerCase()} · espacio de ${espMes(k).nom.toLowerCase()}${k === PER_DEF() ? " (actual)" : ""}</option>`).join("");
+    $("#perSel").innerHTML = opts.map(k => [`<option value="${k}|ventas"${k === S.per && V ? " selected" : ""}>${venMes(k).nom} ${venMes(k).y} · Ventas (les pagamos)</option>`, `<option value="${k}|alquiler"${k === S.per && !V ? " selected" : ""}>${espMes(k).nom} ${espMes(k).y} · Alquiler (nos pagan)</option>`].join("")).join("");
     const todas = S.marcas.map(m => ({m, ...calc(m)}));
     const rets = todas.filter(x => x.ret), all = todas.filter(x => !x.ret);
     const rPend = rets.filter(x => !x.liq && x.vend > 0), rSinRetirar = rets.filter(x => !x.ret.retirado);
-    $("#ret").hidden = !rets.length;
-    $("#ret").innerHTML = rets.length ? `<h2>Se retiran · ${rets.length} marcas</h2><div class="small muted">No se les descuenta el espacio: se les paga todo lo que vendieron. Debemos <b>${bs(rPend.reduce((a, x) => a + x.vend, 0))}</b> a ${rPend.length} marcas · ${rSinRetirar.length} aún no retiran sus productos.</div><div class="list">${rets.sort((a, b) => (!!a.liq - !!b.liq) || a.m.nombre.localeCompare(b.m.nombre)).map(card).join("")}</div>` : "";
-    const sum = (f, c) => r2(all.filter(c || (() => true)).reduce((a, x) => a + x[f], 0));
-    const act = all.filter(x => x.est !== "nada"), listos = act.filter(x => x.est === "listo").length;
-    const pagados = r2(all.filter(x => x.liq).reduce((a, x) => a + +x.liq.entregado, 0));
-    const cobrados = r2(S.pagos.filter(p => p.mes === S.per && p.estado === "confirmado" && p.origen === "socio").reduce((a, p) => a + +p.monto, 0));
-    // Ganancia de la tienda = espacios ya cubiertos (descontados de ventas + pagados por QR/efectivo)
-    const ganDesc = r2(all.reduce((a, x) => a + (x.liq ? +x.liq.descontado : 0), 0));
-    const ganCob = r2(all.reduce((a, x) => a + x.conf, 0));
-    const ganado = r2(ganDesc + ganCob), meta = r2(all.reduce((a, x) => a + x.tar, 0));
-    const falta = r2(all.reduce((a, x) => a + Math.max(0, x.tar - x.conf - (x.liq ? +x.liq.descontado : 0)), 0));
-    $("#kp").innerHTML = `
-      <div class="t"><span>Ventas de ${venMes(S.per).nom.toLowerCase()}</span><b>${bs(sum("vend"))}</b><small>${all.filter(x => x.vend > 0).length} marcas con ventas</small></div>
-      <div class="a"><span>Dinero que debemos a las marcas</span><b>${bs(sum("vend", x => !x.liq))}</b><small>${all.filter(x => !x.liq && x.vend > 0).length} marcas por liquidar${rPend.length ? " · + " + bs(rPend.reduce((a, x) => a + x.vend, 0)) + " a las que se retiran" : ""} · ya liquidado ${bs(sum("vend", x => x.liq))}</small></div>
-      <div class="c"><span>Por cobrar a marcas</span><b>${bs(sum("cobrar", x => x.est === "cobrar"))}</b><small>${all.filter(x => x.est === "cobrar").length} marcas · ya cobrado ${bs(cobrados)}</small></div>
-      <div class="g"><span>Ganado en espacios de ${espMes(S.per).nom.toLowerCase()}</span><b>${bs(ganado)}</b><small>${bs(ganDesc)} descontado de ventas · ${bs(ganCob)} cobrado</small></div>
-      <div class="f"><span>Falta cobrar espacios de ${espMes(S.per).nom.toLowerCase()}</span><b>${bs(falta)}</b><small>de ${bs(meta)} en espacios ${tarLabel(S.per)} · ${meta ? Math.round(ganado / meta * 100) : 0}% logrado</small></div>
-      <div class="l"><span>Listas</span><b>${listos} / ${act.length}</b><div class="bar"><i style="width:${act.length ? Math.round(listos / act.length * 100) : 0}%"></i></div></div>`;
-    const n = k => all.filter(x => k === "pend" ? !["listo", "nada"].includes(x.est) : k === "rev" ? x.rev.length : x.est === k).length;
-    const F = [["pend", "Pendientes"], ["pagar", "Pagarles"], ["cobrar", "Cobrarles"], ["rev", "Comprobantes"], ["listo", "Listas"], ["todas", "Todas"]];
-    $("#fEst").innerHTML = F.map(([k, t]) => `<button class="b sm${S.f === k ? " on" : ""}" data-f="${k}" aria-pressed="${S.f === k}">${t}${k !== "todas" ? " · " + n(k) : ""}</button>`).join("");
+    $("#ret").hidden = !V || !rets.length;
+    $("#ret").innerHTML = V && rets.length ? `<h2>Se retiran · ${rets.length} marcas</h2><div class="small muted">No se les descuenta alquiler: se les paga todo lo que vendieron. Debemos <b>${bs(rPend.reduce((a, x) => a + x.vend, 0))}</b> a ${rPend.length} marcas · ${rSinRetirar.length} aún no retiran sus productos.</div><div class="list">${rets.sort((a, b) => (!!a.liq - !!b.liq) || a.m.nombre.localeCompare(b.m.nombre)).map(card).join("")}</div>` : "";
+    let F, vis, pick;
+    if (V) {
+      const base = all.filter(x => x.vend > 0 || x.liq);
+      const porPagar = base.filter(x => !x.liq), pagadas = base.filter(x => x.liq);
+      const debemos = r2(porPagar.reduce((a, x) => a + Math.max(0, x.entregar), 0)), pagado = r2(pagadas.reduce((a, x) => a + +x.liq.entregado, 0));
+      $("#kp").innerHTML = `
+        <div class="t"><span>Ventas de ${vm.toLowerCase()}</span><b>${bs(base.reduce((a, x) => a + x.vend, 0))}</b><small>${base.length} marcas vendieron</small></div>
+        <div class="a"><span>Falta pagar a emprendedores</span><b>${bs(debemos)}</b><small>${porPagar.filter(x => x.entregar > 0).length} marcas${rPend.length ? " · + " + bs(rPend.reduce((a, x) => a + x.vend, 0)) + " a las que se retiran" : ""}</small></div>
+        <div class="g"><span>Ya pagado a emprendedores</span><b>${bs(pagado)}</b><small>${pagadas.length} marcas liquidadas</small></div>
+        <div class="l"><span>Marcas liquidadas</span><b>${pagadas.length} / ${base.length}</b><div class="bar"><i style="width:${base.length ? Math.round(pagadas.length / base.length * 100) : 0}%"></i></div></div>`;
+      F = [["pend", "Por pagar", porPagar.length], ["listo", "Pagadas", pagadas.length], ["todas", "Todas", base.length]];
+      pick = {pend: porPagar, listo: pagadas, todas: base};
+    } else {
+      const base = all.filter(x => x.tar > 0);
+      const cub = x => r2((x.liq ? +x.liq.descontado : 0) + x.conf);
+      const alDia = base.filter(x => x.cobrar <= 0 && cub(x) >= x.tar), faltan = base.filter(x => !alDia.includes(x)), rev = base.filter(x => x.rev.length);
+      const meta = r2(base.reduce((a, x) => a + x.tar, 0)), cobrado = r2(base.reduce((a, x) => a + Math.min(x.tar, cub(x)), 0));
+      $("#kp").innerHTML = `
+        <div class="t"><span>Alquiler de ${em.toLowerCase()}</span><b>${bs(meta)}</b><small>${base.length} marcas · espacio ${tarLabel(S.per)}</small></div>
+        <div class="g"><span>Ya cobrado</span><b>${bs(cobrado)}</b><small>${bs(base.reduce((a, x) => a + (x.liq ? +x.liq.descontado : 0), 0))} descontado de ventas · ${bs(base.reduce((a, x) => a + x.conf, 0))} por QR/efectivo</small></div>
+        <div class="f"><span>Falta cobrar</span><b>${bs(meta - cobrado)}</b><small>${faltan.length} marcas · ${meta ? Math.round(cobrado / meta * 100) : 0}% cobrado</small></div>
+        <div class="l"><span>Marcas al día</span><b>${alDia.length} / ${base.length}</b><div class="bar"><i style="width:${base.length ? Math.round(alDia.length / base.length * 100) : 0}%"></i></div></div>`;
+      F = [["pend", "Falta cobrar", faltan.length], ["rev", "Comprobantes", rev.length], ["listo", "Pagadas", alDia.length], ["todas", "Todas", base.length]];
+      pick = {pend: faltan, rev, listo: alDia, todas: base};
+    }
+    if (!pick[S.f]) S.f = "pend";
+    $("#fEst").innerHTML = F.map(([k, t, c]) => `<button class="b sm${S.f === k ? " on" : ""}" data-f="${k}" aria-pressed="${S.f === k}">${t} · ${c}</button>`).join("");
     $("#fResp").innerHTML = `<option value="todos">Todos los socios</option><option value="mias">Mis marcas</option>` + S.socios.map(s => `<option value="${esc(s.user_id)}">${esc(s.nombre)}</option>`).join("") + `<option value="sin">Sin responsable</option>`;
     $("#fResp").value = S.resp;
     const q = S.q.trim().toLowerCase();
-    let vis = all.filter(x => {
-      if (S.f === "pend" && ["listo", "nada"].includes(x.est)) return false;
-      if (S.f === "rev" && !x.rev.length) return false;
-      if (!["pend", "rev", "todas"].includes(S.f) && x.est !== S.f) return false;
+    vis = pick[S.f].filter(x => {
       const r = S.rep[x.m.id];
       if (S.resp === "mias" && r !== S.uid) return false;
       if (S.resp === "sin" && r) return false;
@@ -264,30 +269,41 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
   }
 
   function card(x) {
+    const V = S.modo === "ventas" || x.ret, vm = venMes(S.per).nom.toLowerCase(), em = espMes(S.per).nom.toLowerCase();
     const m = x.m, id = esc(m.id), arm = k => S.armed === m.id + ":" + k;
-    const chip = {pagar: `<span class="chip g">Pagarle</span>`, cobrar: `<span class="chip warn">Cobrarle</span>`, listo: `<span class="chip ok">Lista ✓</span>`, liquidar: `<span class="chip g">Descontar</span>`, nada: `<span class="chip">Sin movimiento</span>`}[x.est];
-    const amt = x.est === "pagar" ? `${bs(x.entregar)}<small>le pagamos</small>` : x.est === "cobrar" ? `${bs(x.cobrar)}<small>nos paga</small>` : x.liq ? `${bs(x.liq.entregado)}<small>${+x.liq.entregado ? "pagado " + esc(x.liq.metodo) : "descontado"}</small>` : `—<small>${x.tar ? "" : "sin tarifa"}</small>`;
+    const cub = r2((x.liq ? +x.liq.descontado : 0) + x.conf), alDia = x.cobrar <= 0 && cub >= x.tar;
     const esNueva = m.creado && m.creado.slice(0, 10) > perShift(S.per, -1) + "-28", entro = r2((+m.adelanto || 0) + (m.saldo_pagado ? +m.saldo || 0 : 0));
-    const nueva = esNueva ? `<span class="chip bad" title="Se registró en este periodo: revisa si lo que pagó al entrar ya cubre este mes">Entró este mes · pagó ${bs(entro)} al entrar</span>` : "";
-    const sinTar = x.ret ? `<span class="chip bad">Se retira</span> ${x.ret.retirado ? `<span class="chip ok">Productos retirados ✓</span>` : `<span class="chip warn">Falta retirar productos</span>`}` : !x.tar ? `<span class="chip bad">Tarifa por definir</span>` : "";
     const resp = `<select class="resp" data-resp="${id}" aria-label="Responsable"><option value="">Responsable…</option>${S.socios.map(s => `<option value="${esc(s.user_id)}"${S.rep[m.id] === s.user_id ? " selected" : ""}>${esc(s.nombre.split(" ")[0])}</option>`).join("")}</select>`;
-    let acts = `<button class="b sm" data-msg="${id}">${S.open === m.id ? "Cerrar mensaje" : "Mensaje"}</button>`;
-    if (x.est === "pagar") acts += ["QR", "efectivo"].map(t => `<button class="b sm ${arm("p" + t) ? "okb" : "pri"}" data-pay="${id}" data-met="${t}">${arm("p" + t) ? "Confirmar: pagado " + bs(x.entregar) + " por " + t : "Pagado por " + t}</button>`).join("");
-    if (x.est === "cobrar") acts += ["QR", "efectivo"].map(t => `<button class="b sm ${arm("c" + t) ? "okb" : "pri"}" data-cob="${id}" data-met="${t}">${arm("c" + t) ? "Confirmar: cobrado " + bs(x.cobrar) + " por " + t : "Cobrado por " + t}</button>`).join("");
-    if (x.est === "cobrar" && esNueva && entro > 0) { const e = Math.min(entro, x.cobrar); acts += `<button class="b sm" data-ent="${id}" data-monto="${e}">${arm("e") ? "Confirmar: contar " + bs(e) : "Contar " + bs(e) + " pagados al entrar"}</button>`; }
-    if (x.est === "liquidar") acts += `<button class="b sm pri" data-pay="${id}" data-met="descuento">Descontar y marcar lista</button>`;
-    if (x.liq || x.conf) acts += `<button class="b sm" data-undo="${id}">${arm("u") ? "Confirmar deshacer" : "Deshacer"}</button>`;
-    if (x.ret) {
-      if (!x.ret.retirado) acts += `<button class="b sm" data-rtok="${id}">${arm("rk") ? "Confirmar: ya retiró sus productos" : "Ya retiró sus productos"}</button>`;
-      acts += `<button class="b sm" data-ret="${id}">${arm("r") ? "Confirmar: sigue en la tienda" : "Ya no se retira"}</button>`;
-    } else if (!x.liq) acts += `<button class="b sm" data-ret="${id}">${arm("r") ? "Confirmar: se retira" : "Se retira"}</button>`;
+    let chip, amt, calcTxt, extra = "", acts = `<button class="b sm" data-msg="${id}">${S.open === m.id ? "Cerrar mensaje" : "Mensaje"}</button>`, done;
+    if (V) {
+      done = !!x.liq;
+      chip = x.liq ? `<span class="chip ok">Pagada ✓</span>` : x.entregar > 0 ? `<span class="chip g">Pagarle</span>` : `<span class="chip">Nada que pagarle</span>`;
+      amt = x.liq ? `${bs(x.liq.entregado)}<small>${+x.liq.entregado ? "pagado por " + esc(x.liq.metodo) : "sin pago"}</small>` : `${bs(Math.max(0, x.entregar))}<small>le pagamos</small>`;
+      calcTxt = x.ret ? `vendió en ${vm} ${bs(x.vend)} · se retira, sin descuento de alquiler` : `vendió en ${vm} ${bs(x.vend)}${x.desc ? " − " + bs(x.desc) + " para su alquiler de " + em : ""}`;
+      if (!x.liq && x.entregar > 0) acts += ["QR", "efectivo"].map(t => `<button class="b sm ${arm("p" + t) ? "okb" : "pri"}" data-pay="${id}" data-met="${t}">${arm("p" + t) ? "Confirmar: pagado " + bs(x.entregar) + " por " + t : "Pagado por " + t}</button>`).join("");
+      if (!x.liq && x.vend > 0 && x.entregar <= 0) acts += `<button class="b sm pri" data-pay="${id}" data-met="descuento">Todo va a su alquiler: marcar lista</button>`;
+      if (x.liq) acts += `<button class="b sm" data-undo="${id}">${arm("u") ? "Confirmar deshacer" : "Deshacer"}</button>`;
+      if (x.ret) {
+        extra = `<span class="chip bad">Se retira</span> ${x.ret.retirado ? `<span class="chip ok">Productos retirados ✓</span>` : `<span class="chip warn">Falta retirar productos</span>`}`;
+        if (!x.ret.retirado) acts += `<button class="b sm" data-rtok="${id}">${arm("rk") ? "Confirmar: ya retiró sus productos" : "Ya retiró sus productos"}</button>`;
+        acts += `<button class="b sm" data-ret="${id}">${arm("r") ? "Confirmar: sigue en la tienda" : "Ya no se retira"}</button>`;
+      } else if (!x.liq) acts += `<button class="b sm" data-ret="${id}">${arm("r") ? "Confirmar: se retira" : "Se retira"}</button>`;
+    } else {
+      done = alDia;
+      chip = alDia ? `<span class="chip ok">Al día ✓</span>` : x.cobrar > 0 ? `<span class="chip warn">Cobrarle</span>` : `<span class="chip g">Se descuenta de sus ventas</span>`;
+      amt = alDia ? `${bs(x.tar)}<small>pagado</small>` : x.cobrar > 0 ? `${bs(x.cobrar)}<small>nos falta cobrar</small>` : `${bs(x.desc)}<small>de sus ventas</small>`;
+      calcTxt = `alquiler de ${em} ${bs(x.tar)}${cub ? " · cubierto " + bs(cub) + (x.liq && +x.liq.descontado ? " (" + bs(x.liq.descontado) + " de ventas" + (x.conf ? " + " + bs(x.conf) + " pagado)" : ")") : " (pagado)") : ""}`;
+      if (!x.liq && x.vend > 0 && x.cobrar <= 0) calcTxt += ` · falta registrar su pago de ventas en ${venMes(S.per).nom}`;
+      if (x.cobrar > 0) acts += ["QR", "efectivo"].map(t => `<button class="b sm ${arm("c" + t) ? "okb" : "pri"}" data-cob="${id}" data-met="${t}">${arm("c" + t) ? "Confirmar: cobrado " + bs(x.cobrar) + " por " + t : "Cobrado por " + t}</button>`).join("");
+      if (x.cobrar > 0 && esNueva && entro > 0) { const e = Math.min(entro, x.cobrar); acts += `<button class="b sm" data-ent="${id}" data-monto="${e}">${arm("e") ? "Confirmar: contar " + bs(e) : "Contar " + bs(e) + " pagados al entrar"}</button>`; }
+      if (x.conf) acts += `<button class="b sm" data-undo="${id}">${arm("u") ? "Confirmar deshacer" : "Deshacer"}</button>`;
+      if (esNueva) extra = `<span class="chip bad" title="Se registró en este periodo">Entró este mes · pagó ${bs(entro)} al entrar</span>`;
+    }
+    if (!x.tar && !x.ret) extra += ` <span class="chip bad">Tarifa por definir</span>`;
     acts += resp;
-    const comps = x.rev.map(p => `<div class="comp"><a href="${esc(IMG(p.comprobante))}" target="_blank" rel="noopener"><img src="${esc(IMG(p.comprobante))}" alt="Comprobante"></a><div style="flex:1;min-width:0"><b>Comprobante de ${bs(p.monto)}</b><div class="small muted">Subido ${new Date(p.fecha).toLocaleDateString("es-BO", {day: "2-digit", month: "short", timeZone: "America/La_Paz"})} · mes ${esc(p.mes)}</div></div><button class="b sm okb" data-pconf="${esc(p.id)}">Recibido</button><button class="b sm" data-prech="${esc(p.id)}">No llegó</button></div>`).join("");
-    const calcTxt = x.ret ? `ventas de ${venMes(S.per).nom.toLowerCase()} ${bs(x.vend)} · se retira, sin descuento de espacio` : `ventas de ${venMes(S.per).nom.toLowerCase()} ${bs(x.vend)} − espacio de ${espMes(S.per).nom.toLowerCase()} ${bs(x.tar)}${x.conf ? " (ya pagó " + bs(x.conf) + ")" : ""}`;
-    const cubierto = r2((x.liq ? +x.liq.descontado : 0) + x.conf), mesSig = tarLabel(S.per);
-    const espTxt = x.ret || !x.tar ? "" : cubierto >= x.tar ? `<div class="small" style="color:var(--ok);font-weight:700">✓ Espacio de ${espMes(S.per).nom.toLowerCase()} pagado (${bs(cubierto)}${x.liq && +x.liq.descontado ? ": " + bs(x.liq.descontado) + " de ventas" : ""}${x.conf ? (x.liq && +x.liq.descontado ? " + " : ": ") + bs(x.conf) + " por QR/efectivo" : ""})</div>` : `<div class="small" style="color:var(--warn);font-weight:700">Espacio de ${espMes(S.per).nom.toLowerCase()}: falta ${bs(x.tar - cubierto)}${cubierto ? " (lleva " + bs(cubierto) + ")" : ""}</div>`;
+    const comps = V ? "" : x.rev.map(p => `<div class="comp"><a href="${esc(IMG(p.comprobante))}" target="_blank" rel="noopener"><img src="${esc(IMG(p.comprobante))}" alt="Comprobante"></a><div style="flex:1;min-width:0"><b>Comprobante de ${bs(p.monto)}</b><div class="small muted">Subido ${new Date(p.fecha).toLocaleDateString("es-BO", {day: "2-digit", month: "short", timeZone: "America/La_Paz"})}</div></div><button class="b sm okb" data-pconf="${esc(p.id)}">Recibido</button><button class="b sm" data-prech="${esc(p.id)}">No llegó</button></div>`).join("");
     const msg = S.open === m.id ? (() => { const t = mensaje(m, x), w = wa(m.celular, t); return `<div class="msg"><textarea readonly id="t_${id}">${esc(t)}</textarea><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="b sm pri" data-copy="${id}">Copiar mensaje</button>${w ? `<a class="b sm" href="${esc(w)}" target="_blank" rel="noopener" style="text-decoration:none">Abrir en WhatsApp</a>` : `<span class="chip bad">Falta el celular</span>`}<span class="small muted">Celular: ${esc(m.celular || "—")}</span></div></div>`; })() : "";
-    return `<div class="card${x.est === "listo" ? " done" : ""}"><div><div class="nm">${esc(m.nombre)} ${chip} ${x.rev.length ? `<span class="chip warn">Comprobante por revisar</span>` : ""} ${nueva} ${sinTar}</div><div class="meta">${esc([m.titular, m.celular, m.espacio].filter(Boolean).join(" · "))}</div><div class="calc">${calcTxt}${S.rep[m.id] ? " · a cargo de " + esc(nombreSocio(S.rep[m.id])) : ""}</div>${espTxt}</div><div class="amt">${amt}</div>${comps}<div class="acts">${acts}</div>${msg}</div>`;
+    return `<div class="card${done ? " done" : ""}"><div><div class="nm">${esc(m.nombre)} ${chip} ${!V && x.rev.length ? `<span class="chip warn">Comprobante por revisar</span>` : ""} ${extra}</div><div class="meta">${esc([m.titular, m.celular, m.espacio].filter(Boolean).join(" · "))}</div><div class="calc">${calcTxt}${S.rep[m.id] ? " · a cargo de " + esc(nombreSocio(S.rep[m.id])) : ""}</div></div><div class="amt">${amt}</div>${comps}<div class="acts">${acts}</div>${msg}</div>`;
   }
 
   async function guardarRep() { chk(await sb.from("ajustes").upsert({clave: KEY_REP(), valor: JSON.stringify(S.rep)})); }
@@ -335,8 +351,9 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
       if (d.undo) {
         const k = mid + ":u"; if (S.armed !== k) { S.armed = k; return render(); }
         S.armed = null; t.disabled = true;
-        chk(await sb.from("liquidaciones").delete().eq("periodo", S.per).eq("marca", mid));
-        chk(await sb.from("pagos").delete().eq("marca", mid).eq("mes", S.per).eq("origen", "socio"));
+        // En Ventas solo se deshace el pago al emprendedor; en Alquiler solo los cobros
+        if (S.modo === "ventas") chk(await sb.from("liquidaciones").delete().eq("periodo", S.per).eq("marca", mid));
+        else chk(await sb.from("pagos").delete().eq("marca", mid).eq("mes", S.per).eq("origen", "socio"));
         toast("Deshecho"); return load();
       }
       if (d.pconf) { chk(await sb.from("pagos").update({estado: "confirmado", verificado: new Date().toISOString(), por: S.uid}).eq("id", d.pconf)); toast("Comprobante confirmado"); return load(); }
@@ -346,7 +363,7 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
   $("#fEst").addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) { S.f = b.dataset.f; S.armed = null; render(); } });
   $("#q").addEventListener("input", e => { S.q = e.target.value; render(); });
   $("#fResp").addEventListener("change", e => { S.resp = e.target.value; render(); });
-  $("#perSel").addEventListener("change", e => { S.per = e.target.value; S.open = null; load().catch(fail); });
+  $("#perSel").addEventListener("change", e => { const [k, md] = e.target.value.split("|"); const cambia = k !== S.per; S.per = k; S.modo = md; S.f = "pend"; S.open = null; if (cambia) load().catch(fail); else render(); });
   $("#reparto").addEventListener("click", async () => {
     if (!S.socios.length) return toast("No hay socios registrados");
     const pend = S.marcas.map(m => ({m, ...calc(m)})).filter(x => !["listo", "nada"].includes(x.est) && !S.rep[x.m.id]).sort((a, b) => (a.m.n || 999) - (b.m.n || 999));

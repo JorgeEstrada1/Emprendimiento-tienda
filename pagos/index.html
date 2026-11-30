@@ -72,6 +72,8 @@ h2{font-family:var(--f-display);font-weight:600;font-size:1.2rem;margin:0}
 .msg{grid-column:1/-1;display:flex;flex-direction:column;gap:6px}
 .msg textarea{font:.85rem var(--f-body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:190px;width:100%}
 select.resp{font:inherit;font-size:.82rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 6px}
+.ret{margin-top:18px;border:1px solid var(--line);border-left:5px solid var(--bad);border-radius:12px;padding:14px;background:var(--panel)}
+.ret h2{margin:0 0 4px;font-size:1.1rem}.ret .list{margin-top:10px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:.85rem;font-weight:700}
 label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
@@ -107,6 +109,7 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
     <select id="fResp" aria-label="Responsable"></select>
     <button class="b" id="reparto" type="button">Repartir pendientes entre socios</button>
   </div>
+  <section class="ret" id="ret" hidden></section>
   <div class="tools seg" id="fEst" role="group" aria-label="Filtro"></div>
   <div class="list" id="list"></div>
   <div class="help">
@@ -142,22 +145,25 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
   const fail = e => { console.error(e); toast("No se pudo guardar: " + (e?.message || "revisa la conexión")); };
   async function todo(q) { const out = []; for (let i = 0; ; i += 1000) { const d = chk(await q().range(i, i + 999)); out.push(...d); if (d.length < 1000) return out; } }
 
-  const S = {per: PER_DEF(), uid: null, marcas: [], ventas: [], liq: {}, pagos: [], socios: [], rep: {}, f: "pend", resp: "todos", q: "", open: null, armed: null};
+  const S = {per: PER_DEF(), uid: null, marcas: [], ventas: [], liq: {}, pagos: [], socios: [], rep: {}, ret: {}, f: "pend", resp: "todos", q: "", open: null, armed: null};
   const KEY_REP = () => "pagos_reparto:" + S.per;
+  const KEY_RET = () => "pagos_retiros:" + S.per;
 
   async function load() {
-    const [m, v, l, p, so, aj] = await Promise.all([
+    const [m, v, l, p, so, aj, ar] = await Promise.all([
       sb.from("marcas").select("id,n,nombre,titular,celular,espacio,tarifa,adelanto,saldo,saldo_pagado,activa,propia,creado,token,pin_hash"),
       todo(() => sb.from("ventas").select("id,marca,nombre,cant,precio,total").eq("periodo", S.per).eq("anulada", false).order("id")),
       sb.from("liquidaciones").select("*").eq("periodo", S.per),
       sb.from("pagos").select("*").or("mes.eq." + S.per + ",estado.eq.por_verificar").order("fecha"),
       sb.from("socios").select("user_id,nombre,rol").eq("rol", "socio"),
-      sb.from("ajustes").select("valor").eq("clave", KEY_REP()).maybeSingle()
+      sb.from("ajustes").select("valor").eq("clave", KEY_REP()).maybeSingle(),
+      sb.from("ajustes").select("valor").eq("clave", KEY_RET()).maybeSingle()
     ]);
     S.marcas = chk(m).filter(x => x.activa !== false && !x.propia && !/^reserva/.test(x.id));
     S.ventas = v; S.liq = {}; chk(l).forEach(x => S.liq[x.marca] = x);
     S.pagos = chk(p); S.socios = (so.data || []);
     try { S.rep = JSON.parse(aj.data?.valor || "{}"); } catch { S.rep = {}; }
+    try { S.ret = JSON.parse(ar.data?.valor || "{}"); } catch { S.ret = {}; }
     render();
   }
 
@@ -168,10 +174,11 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
     const ps = S.pagos.filter(p => p.marca === m.id);
     const conf = r2(ps.filter(p => p.mes === S.per && p.estado === "confirmado").reduce((a, p) => a + +p.monto, 0));
     const rev = ps.filter(p => p.estado === "por_verificar");
-    const liq = S.liq[m.id];
-    const desc = liq ? +liq.descontado : Math.min(vend, Math.max(0, tar - conf));
+    const liq = S.liq[m.id], ret = S.ret[m.id] || null;
+    // Si se retira no se le cobra el mes siguiente: se le paga todo lo vendido
+    const desc = liq ? +liq.descontado : ret ? 0 : Math.min(vend, Math.max(0, tar - conf));
     const entregar = liq ? +liq.entregado : r2(vend - desc);
-    const cobrar = Math.max(0, r2(tar - conf - desc));
+    const cobrar = ret ? 0 : Math.max(0, r2(tar - conf - desc));
     let est;
     if (!tar && !vend) est = "nada";
     else if (liq && cobrar <= 0) est = "listo";
@@ -179,7 +186,8 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
     else if (cobrar > 0) est = "cobrar";
     else est = "listo";
     if (!liq && vend > 0 && entregar <= 0 && cobrar <= 0) est = "liquidar"; // vendió justo su tarifa
-    return {vs, vend, tar, conf, rev, liq, desc, entregar, cobrar, est};
+    if (ret) est = liq ? "listo" : vend > 0 ? "pagar" : "listo";
+    return {vs, vend, tar, conf, rev, liq, ret, desc, entregar, cobrar, est};
   }
 
   const nombreSocio = id => (S.socios.find(s => s.user_id === id)?.nombre || "").split(" ")[0] || "—";
@@ -189,6 +197,11 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
     const lines = Object.values(g).sort((a, b) => b.t - a.t).map(i => `• ${i.n} ×${i.c} — ${bs(i.t)}`);
     const out = [`¡Hola${m.titular && !/por anotar/.test(m.titular) ? ", " + m.titular.split(" ")[0] : ""}! 🍇 Te pasamos tu resumen de El Parralito.`, ``, `*${m.nombre}*`, perLabel(S.per).split(" · ")[0], ``];
     if (lines.length) out.push(`*Ventas:*`, ...lines, ``, `Total vendido: *${bs(x.vend)}*`); else out.push(`Este periodo no hubo ventas.`);
+    if (x.ret) {
+      out.push(``, x.vend > 0 ? `Como ya no continúas el siguiente mes, no te descontamos el espacio: *te corresponden ${bs(x.vend)} completos*. ¿Nos pasas tu QR para transferirte? 😊` : `Como ya no continúas el siguiente mes, no tienes nada que pagar.`);
+      out.push(``, `Recuerda retirar tus productos de la tienda (Lun–sáb 9:00–12:00 y 16:00–21:00).`, ``, `¡Gracias por haber sido parte del Parralito! 💜`);
+      return out.join("\n");
+    }
     if (x.tar) out.push(`Tu espacio ${tarLabel(S.per)}: ${bs(x.tar)}` + (x.conf ? ` (ya pagaste ${bs(x.conf)})` : ""));
     out.push(``);
     if (x.entregar > 0) out.push(`Descontando tu espacio, *te corresponden ${bs(x.entregar)}*. ¿Nos pasas tu QR para transferirte? 😊`);
@@ -204,14 +217,18 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
     $("#perLbl").textContent = perLabel(S.per);
     const opts = []; for (let k = "2026-11"; k <= perShift(PER_DEF(), 1); k = perShift(k, 1)) opts.push(k);
     $("#perSel").innerHTML = opts.map(k => `<option value="${k}"${k === S.per ? " selected" : ""}>${MESES[+k.split("-")[1] - 1]} ${k.split("-")[0]}${k === PER_DEF() ? " (a pagar ahora)" : ""}</option>`).join("");
-    const all = S.marcas.map(m => ({m, ...calc(m)}));
+    const todas = S.marcas.map(m => ({m, ...calc(m)}));
+    const rets = todas.filter(x => x.ret), all = todas.filter(x => !x.ret);
+    const rPend = rets.filter(x => !x.liq && x.vend > 0), rSinRetirar = rets.filter(x => !x.ret.retirado);
+    $("#ret").hidden = !rets.length;
+    $("#ret").innerHTML = rets.length ? `<h2>Se retiran · ${rets.length} marcas</h2><div class="small muted">No se les descuenta el espacio: se les paga todo lo que vendieron. Debemos <b>${bs(rPend.reduce((a, x) => a + x.vend, 0))}</b> a ${rPend.length} marcas · ${rSinRetirar.length} aún no retiran sus productos.</div><div class="list">${rets.sort((a, b) => (!!a.liq - !!b.liq) || a.m.nombre.localeCompare(b.m.nombre)).map(card).join("")}</div>` : "";
     const sum = (f, c) => r2(all.filter(c || (() => true)).reduce((a, x) => a + x[f], 0));
     const act = all.filter(x => x.est !== "nada"), listos = act.filter(x => x.est === "listo").length;
     const pagados = r2(all.filter(x => x.liq).reduce((a, x) => a + +x.liq.entregado, 0));
     const cobrados = r2(S.pagos.filter(p => p.mes === S.per && p.estado === "confirmado" && p.origen === "socio").reduce((a, p) => a + +p.monto, 0));
     $("#kp").innerHTML = `
       <div class="t"><span>Vendido en el periodo</span><b>${bs(sum("vend"))}</b><small>${all.filter(x => x.vend > 0).length} marcas con ventas</small></div>
-      <div class="a"><span>Dinero que debemos a las marcas</span><b>${bs(sum("vend", x => !x.liq))}</b><small>${all.filter(x => !x.liq && x.vend > 0).length} marcas por liquidar · ya liquidado ${bs(sum("vend", x => x.liq))}</small></div>
+      <div class="a"><span>Dinero que debemos a las marcas</span><b>${bs(sum("vend", x => !x.liq))}</b><small>${all.filter(x => !x.liq && x.vend > 0).length} marcas por liquidar${rPend.length ? " · + " + bs(rPend.reduce((a, x) => a + x.vend, 0)) + " a las que se retiran" : ""} · ya liquidado ${bs(sum("vend", x => x.liq))}</small></div>
       <div class="c"><span>Por cobrar a marcas</span><b>${bs(sum("cobrar", x => x.est === "cobrar"))}</b><small>${all.filter(x => x.est === "cobrar").length} marcas · ya cobrado ${bs(cobrados)}</small></div>
       <div class="l"><span>Listas</span><b>${listos} / ${act.length}</b><div class="bar"><i style="width:${act.length ? Math.round(listos / act.length * 100) : 0}%"></i></div></div>`;
     const n = k => all.filter(x => k === "pend" ? !["listo", "nada"].includes(x.est) : k === "rev" ? x.rev.length : x.est === k).length;
@@ -240,7 +257,7 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
     const amt = x.est === "pagar" ? `${bs(x.entregar)}<small>le pagamos</small>` : x.est === "cobrar" ? `${bs(x.cobrar)}<small>nos paga</small>` : x.liq ? `${bs(x.liq.entregado)}<small>${+x.liq.entregado ? "pagado " + esc(x.liq.metodo) : "descontado"}</small>` : `—<small>${x.tar ? "" : "sin tarifa"}</small>`;
     const esNueva = m.creado && m.creado.slice(0, 10) > perShift(S.per, -1) + "-28", entro = r2((+m.adelanto || 0) + (m.saldo_pagado ? +m.saldo || 0 : 0));
     const nueva = esNueva ? `<span class="chip bad" title="Se registró en este periodo: revisa si lo que pagó al entrar ya cubre este mes">Entró este mes · pagó ${bs(entro)} al entrar</span>` : "";
-    const sinTar = !x.tar ? `<span class="chip bad">Tarifa por definir</span>` : "";
+    const sinTar = x.ret ? `<span class="chip bad">Se retira</span> ${x.ret.retirado ? `<span class="chip ok">Productos retirados ✓</span>` : `<span class="chip warn">Falta retirar productos</span>`}` : !x.tar ? `<span class="chip bad">Tarifa por definir</span>` : "";
     const resp = `<select class="resp" data-resp="${id}" aria-label="Responsable"><option value="">Responsable…</option>${S.socios.map(s => `<option value="${esc(s.user_id)}"${S.rep[m.id] === s.user_id ? " selected" : ""}>${esc(s.nombre.split(" ")[0])}</option>`).join("")}</select>`;
     let acts = `<button class="b sm" data-msg="${id}">${S.open === m.id ? "Cerrar mensaje" : "Mensaje"}</button>`;
     if (x.est === "pagar") acts += ["QR", "efectivo"].map(t => `<button class="b sm ${arm("p" + t) ? "okb" : "pri"}" data-pay="${id}" data-met="${t}">${arm("p" + t) ? "Confirmar: pagado " + bs(x.entregar) + " por " + t : "Pagado por " + t}</button>`).join("");
@@ -248,21 +265,37 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
     if (x.est === "cobrar" && esNueva && entro > 0) { const e = Math.min(entro, x.cobrar); acts += `<button class="b sm" data-ent="${id}" data-monto="${e}">${arm("e") ? "Confirmar: contar " + bs(e) : "Contar " + bs(e) + " pagados al entrar"}</button>`; }
     if (x.est === "liquidar") acts += `<button class="b sm pri" data-pay="${id}" data-met="descuento">Descontar y marcar lista</button>`;
     if (x.liq || x.conf) acts += `<button class="b sm" data-undo="${id}">${arm("u") ? "Confirmar deshacer" : "Deshacer"}</button>`;
+    if (x.ret) {
+      if (!x.ret.retirado) acts += `<button class="b sm" data-rtok="${id}">${arm("rk") ? "Confirmar: ya retiró sus productos" : "Ya retiró sus productos"}</button>`;
+      acts += `<button class="b sm" data-ret="${id}">${arm("r") ? "Confirmar: sigue en la tienda" : "Ya no se retira"}</button>`;
+    } else if (!x.liq) acts += `<button class="b sm" data-ret="${id}">${arm("r") ? "Confirmar: se retira" : "Se retira"}</button>`;
     acts += resp;
     const comps = x.rev.map(p => `<div class="comp"><a href="${esc(IMG(p.comprobante))}" target="_blank" rel="noopener"><img src="${esc(IMG(p.comprobante))}" alt="Comprobante"></a><div style="flex:1;min-width:0"><b>Comprobante de ${bs(p.monto)}</b><div class="small muted">Subido ${new Date(p.fecha).toLocaleDateString("es-BO", {day: "2-digit", month: "short", timeZone: "America/La_Paz"})} · mes ${esc(p.mes)}</div></div><button class="b sm okb" data-pconf="${esc(p.id)}">Recibido</button><button class="b sm" data-prech="${esc(p.id)}">No llegó</button></div>`).join("");
-    const calcTxt = `vendió ${bs(x.vend)} − espacio ${bs(x.tar)}${x.conf ? " (ya pagó " + bs(x.conf) + ")" : ""}`;
+    const calcTxt = x.ret ? `vendió ${bs(x.vend)} · se retira, sin descuento de espacio` : `vendió ${bs(x.vend)} − espacio ${bs(x.tar)}${x.conf ? " (ya pagó " + bs(x.conf) + ")" : ""}`;
     const msg = S.open === m.id ? (() => { const t = mensaje(m, x), w = wa(m.celular, t); return `<div class="msg"><textarea readonly id="t_${id}">${esc(t)}</textarea><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="b sm pri" data-copy="${id}">Copiar mensaje</button>${w ? `<a class="b sm" href="${esc(w)}" target="_blank" rel="noopener" style="text-decoration:none">Abrir en WhatsApp</a>` : `<span class="chip bad">Falta el celular</span>`}<span class="small muted">Celular: ${esc(m.celular || "—")}</span></div></div>`; })() : "";
     return `<div class="card${x.est === "listo" ? " done" : ""}"><div><div class="nm">${esc(m.nombre)} ${chip} ${x.rev.length ? `<span class="chip warn">Comprobante por revisar</span>` : ""} ${nueva} ${sinTar}</div><div class="meta">${esc([m.titular, m.celular, m.espacio].filter(Boolean).join(" · "))}</div><div class="calc">${calcTxt}${S.rep[m.id] ? " · a cargo de " + esc(nombreSocio(S.rep[m.id])) : ""}</div></div><div class="amt">${amt}</div>${comps}<div class="acts">${acts}</div>${msg}</div>`;
   }
 
   async function guardarRep() { chk(await sb.from("ajustes").upsert({clave: KEY_REP(), valor: JSON.stringify(S.rep)})); }
 
-  $("#list").addEventListener("change", async e => { const s = e.target.closest("[data-resp]"); if (!s) return; if (s.value) S.rep[s.dataset.resp] = s.value; else delete S.rep[s.dataset.resp]; try { await guardarRep(); render(); } catch (er) { fail(er); } });
-  $("#list").addEventListener("click", async e => {
+  async function guardarRet() { chk(await sb.from("ajustes").upsert({clave: KEY_RET(), valor: JSON.stringify(S.ret)})); }
+  ["#list", "#ret"].forEach(sel => $(sel).addEventListener("change", e => onChange(e)));
+  const onChange = async e => { const s = e.target.closest("[data-resp]"); if (!s) return; if (s.value) S.rep[s.dataset.resp] = s.value; else delete S.rep[s.dataset.resp]; try { await guardarRep(); render(); } catch (er) { fail(er); } };
+  ["#list", "#ret"].forEach(sel => $(sel).addEventListener("click", e => onClick(e)));
+  const onClick = async e => {
     const t = e.target.closest("button"); if (!t) return;
-    const d = t.dataset, mid = d.msg || d.pay || d.cob || d.undo || d.copy || d.ent;
+    const d = t.dataset, mid = d.msg || d.pay || d.cob || d.undo || d.copy || d.ent || d.ret || d.rtok;
     const m = S.marcas.find(z => z.id === mid), x = m && calc(m);
     try {
+      if (d.ret) {
+        const k = mid + ":r"; if (S.armed !== k) { S.armed = k; return render(); }
+        S.armed = null; if (S.ret[mid]) delete S.ret[mid]; else S.ret[mid] = {fecha: new Date().toISOString(), retirado: false};
+        await guardarRet(); toast(S.ret[mid] ? m.nombre + " pasa a Se retiran" : m.nombre + " vuelve a la lista"); return render();
+      }
+      if (d.rtok) {
+        const k = mid + ":rk"; if (S.armed !== k) { S.armed = k; return render(); }
+        S.armed = null; S.ret[mid].retirado = true; await guardarRet(); toast("Productos retirados: " + m.nombre); return render();
+      }
       if (d.msg) { S.open = S.open === mid ? null : mid; return render(); }
       if (d.copy) { const ta = $("#t_" + CSS.escape(mid)); try { await navigator.clipboard.writeText(ta.value); toast("Mensaje copiado"); } catch { ta.select(); toast("Selecciona y copia el texto"); } return; }
       if (d.pay) {
@@ -295,7 +328,7 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
       if (d.pconf) { chk(await sb.from("pagos").update({estado: "confirmado", verificado: new Date().toISOString(), por: S.uid}).eq("id", d.pconf)); toast("Comprobante confirmado"); return load(); }
       if (d.prech) { chk(await sb.from("pagos").update({estado: "rechazado", verificado: new Date().toISOString(), por: S.uid}).eq("id", d.prech)); toast("Marcado como no recibido"); return load(); }
     } catch (er) { fail(er); load(); }
-  });
+  };
   $("#fEst").addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) { S.f = b.dataset.f; S.armed = null; render(); } });
   $("#q").addEventListener("input", e => { S.q = e.target.value; render(); });
   $("#fResp").addEventListener("change", e => { S.resp = e.target.value; render(); });
@@ -328,7 +361,7 @@ label.f input{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
     await load().catch(fail);
     sb.channel("pagos").on("postgres_changes", {event: "*", schema: "public", table: "liquidaciones"}, () => { clearTimeout(rt); rt = setTimeout(() => load().catch(fail), 400); })
       .on("postgres_changes", {event: "*", schema: "public", table: "pagos"}, () => { clearTimeout(rt); rt = setTimeout(() => load().catch(fail), 400); })
-      .on("postgres_changes", {event: "*", schema: "public", table: "ajustes"}, p => { if ((p.new?.clave || p.old?.clave) === KEY_REP()) { clearTimeout(rt); rt = setTimeout(() => load().catch(fail), 400); } }).subscribe();
+      .on("postgres_changes", {event: "*", schema: "public", table: "ajustes"}, p => { if ([KEY_REP(), KEY_RET()].includes(p.new?.clave || p.old?.clave)) { clearTimeout(rt); rt = setTimeout(() => load().catch(fail), 400); } }).subscribe();
   }
   start().catch(fail);
 })();

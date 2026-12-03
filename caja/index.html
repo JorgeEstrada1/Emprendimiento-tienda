@@ -576,6 +576,13 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     if (!pa || !pa.productos) return null; const d = HOY(); if ((pa.desde && d < pa.desde) || (pa.hasta && d > pa.hasta)) return null;
     const pct = +pa.productos[pid]; return pct > 0 && pct < 100 ? {pct, nombre: pa.nombre || "Promoción"} : null;
   }
+  // Promoción por cantidad (ej. 2 x 15 Bs): ajustes.promo_pack = {id_producto: {n, precio, nombre}}
+  function packDe(pid) {
+    if (!pid) return null; let pp; try { pp = JSON.parse(S.aj?.promo_pack || "null"); } catch { return null; }
+    const x = pp && pp[pid]; if (!x) return null; const n = +x.n, pr = +x.precio;
+    if (!(n >= 2) || !(pr > 0) || (x.desde && HOY() < x.desde) || (x.hasta && HOY() > x.hasta)) return null;
+    return {n, precio: pr, nombre: x.nombre || (n + " x " + pr + " Bs")};
+  }
   const precioPromo = (precio, pr) => Math.round(precio * (100 - pr.pct) / 50) / 2; // redondeo a 0,50 Bs
   const PER_ACT = () => { const k = perKey(laPaz()); return k < "2026-11" ? "2026-11" : k; };
   const hora = iso => new Date(iso).toLocaleTimeString("es-BO", {hour: "2-digit", minute: "2-digit", timeZone: "America/La_Paz"});
@@ -725,7 +732,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     const dl = marcasOrden().map(m => `<option value="${esc(m.nombre + " · " + m.espacio)}"></option>`).join(""); if ($("#dlMarcas").__h !== dl) { $("#dlMarcas").innerHTML = dl; $("#dlMarcas").__h = dl; }
     const box = $("#cajaProds"); let boxHTML = "";
     const cq = ($("#cajaQ")?.value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-    const card = (p, conMarca) => `<button class="prod" data-add="${esc(p.id)}" ${p.stock <= 0 ? "disabled" : ""}>${p.foto ? `<img src="${esc(IMG(p.foto))}" alt="" loading="lazy">` : ""}${conMarca ? `<span class="m">${esc(S.marcas[p.marca]?.nombre || "")}</span>` : ""}<span class="small muted num">${esc(p.codigo || "")}</span><span>${esc(p.nombre)}</span>${(pr => pr ? `<span class="p"><s class="muted small">${bs(p.precio)}</s> ${bs(precioPromo(+p.precio, pr))}</span><span class="chip warn">${esc(pr.nombre)} −${pr.pct}%</span>` : `<span class="p">${bs(p.precio)}</span>`)(promoDe(p.id))}<span class="s">Stock: ${p.stock}</span></button>`;
+    const card = (p, conMarca) => `<button class="prod" data-add="${esc(p.id)}" ${p.stock <= 0 ? "disabled" : ""}>${p.foto ? `<img src="${esc(IMG(p.foto))}" alt="" loading="lazy">` : ""}${conMarca ? `<span class="m">${esc(S.marcas[p.marca]?.nombre || "")}</span>` : ""}<span class="small muted num">${esc(p.codigo || "")}</span><span>${esc(p.nombre)}</span>${(pr => pr ? `<span class="p"><s class="muted small">${bs(p.precio)}</s> ${bs(precioPromo(+p.precio, pr))}</span><span class="chip warn">${esc(pr.nombre)} −${pr.pct}%</span>` : `<span class="p">${bs(p.precio)}</span>`)(promoDe(p.id))}${(k => k ? `<span class="chip warn">Promo ${esc(k.nombre)}</span>` : "")(packDe(p.id))}<span class="s">Stock: ${p.stock}</span></button>`;
     if (cq.length >= 2) {
       const nn = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
       const hits = Object.values(S.productos).filter(p => S.marcas[p.marca]?.activa !== false && (p.__k ??= nn(p.nombre) + "\u0001" + nn(p.codigo) + "\u0001" + nn(S.marcas[p.marca]?.nombre)).includes(cq)).sort((a, b) => (b.stock > 0) - (a.stock > 0) || a.nombre.localeCompare(b.nombre, "es"));
@@ -795,7 +802,10 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     $("#libreNom").value = ""; $("#librePre").value = ""; renderCaja();
   });
   function itemsCobro() {
-    if (!S.desc) return S.cart.map(l => { const pr = !l.envoltura && promoDe(l.producto); return pr ? {...l, precio_lista: l.precio, precio: precioPromo(l.precio, pr), motivo: pr.nombre + " −" + pr.pct + "%"} : {...l, precio_lista: l.precio}; });
+    if (!S.desc) return S.cart.map(l => { const pk = !l.envoltura && packDe(l.producto);
+      if (pk && l.cant >= pk.n && pk.precio / pk.n < l.precio) { const k = Math.floor(l.cant / pk.n), r = l.cant % pk.n, tot = k * pk.precio + r * l.precio;
+        return {...l, precio_lista: l.precio, precio: tot / l.cant, motivo: "Promo " + pk.nombre, _pack: {k, n: pk.n, pu: pk.precio / pk.n, r}}; }
+      const pr = !l.envoltura && promoDe(l.producto); return pr ? {...l, precio_lista: l.precio, precio: precioPromo(l.precio, pr), motivo: pr.nombre + " −" + pr.pct + "%"} : {...l, precio_lista: l.precio}; });
     // El descuento es de la marca: la envoltura de regalo (de la tienda) no se descuenta
     const envT = S.cart.filter(l => l.envoltura).reduce((a, l) => a + l.cant * l.precio, 0);
     const lista = S.cart.filter(l => !l.envoltura).reduce((a, l) => a + l.cant * l.precio, 0), meta = S.desc.total - envT, r = lista ? meta / lista : 1;
@@ -839,7 +849,10 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
   $("#cobrar").addEventListener("click", async () => {
     if (!S.cart.length) return;
     const btn = $("#cobrar"); btn.disabled = true;
-    const items = itemsCobro(), total = items.reduce((a, l) => a + l.cant * l.precio, 0);
+    // Las líneas con promo por cantidad se envían separadas: los packs a su precio de promo y el resto a precio normal
+    const items = itemsCobro().flatMap(l => { if (!l._pack) return [l]; const {k, n, pu, r} = l._pack, b = {...l}; delete b._pack;
+      return [{...b, cant: k * n, precio: pu}, ...(r ? [{...b, cant: r, precio: l.precio_lista, motivo: ""}] : [])]; });
+    const total = items.reduce((a, l) => a + l.cant * l.precio, 0);
     try {
       if (S.metodo === "dividido") {
         const ef = parseFloat($("#divEf").value) || 0;

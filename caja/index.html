@@ -325,7 +325,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       <form class="panel" id="rgPago">
         <h2 style="margin:0">Un emprendimiento pagó su espacio</h2>
         <p class="small muted" style="margin:0">Para pagos de marcas que ya están en la tienda.</p>
-        <label class="f">Marca<input name="marca" list="dlRgMarcas" required placeholder="Escribe y elige de la lista" autocomplete="off"></label>
+        <label class="f">Marca<input name="marca" list="dlRgMarcas" required placeholder="Nombre de la marca o código de un producto (ej. KRN.BCC.35bs)" autocomplete="off"></label>
         <datalist id="dlRgMarcas"></datalist>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <label class="f" style="flex:1 1 120px">Monto (Bs)<input name="monto" type="number" min="0.5" step="0.5" required></label>
@@ -342,7 +342,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     <div class="panel" style="margin-top:18px">
       <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:flex-end">
         <div><h2 style="margin:0">Revisión de emprendimientos</h2><div class="small muted">Recorre la tienda espacio por espacio: marca ✓ si la marca está en la tienda y anota lo que veas. El estado del pago se actualiza solo.</div></div>
-        <label class="f" style="margin:0;flex:0 1 240px">Buscar<input id="rvQ" type="search" placeholder="Marca, espacio o celular" autocomplete="off"></label>
+        <label class="f" style="margin:0;flex:0 1 240px">Buscar<input id="rvQ" type="search" placeholder="Marca, código (ej. KRN.BCC.35bs), espacio o celular" autocomplete="off"></label>
       </div>
       <div class="row" id="rvFil" style="gap:6px;flex-wrap:wrap;margin-top:10px">
         <button class="b sm" type="button" data-rvf="todos">Todos</button>
@@ -1614,9 +1614,11 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
   // ---------- registros del personal: marcas nuevas y pagos que Coco aprueba ----------
   S.rg = {data: [], t: 0, res: {}};
   loaders.registros_personal = async () => { S.rg.t = 0; };
-  const marcaPorTexto = t => { const v = String(t || "").trim().toLowerCase(); return Object.values(S.marcas).find(m => (m.nombre + " · " + (m.espacio || "")).toLowerCase() === v) || Object.values(S.marcas).find(m => m.nombre.toLowerCase() === v); };
+  const prefDe = t => String(t || "").trim().split(/[.\s-]/)[0].toUpperCase();
+  const marcaPorCodigo = t => { const pf = prefDe(t); if (pf.length < 2) return null; return Object.values(S.marcas).find(m => String(m.prefijo || "").toUpperCase() === pf) || null; };
+  const marcaPorTexto = t => { const v = String(t || "").trim().toLowerCase(); return Object.values(S.marcas).find(m => (m.nombre + " · " + (m.espacio || "")).toLowerCase() === v) || Object.values(S.marcas).find(m => m.nombre.toLowerCase() === v) || Object.values(S.marcas).find(m => (m.prefijo + " · " + m.nombre + " · " + (m.espacio || "")).toLowerCase() === v) || marcaPorCodigo(t); };
   async function renderReg2(force) {
-    const dl = Object.values(S.marcas).filter(m => m.activa !== false).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")).map(m => `<option value="${esc(m.nombre + " · " + (m.espacio || ""))}"></option>`).join("");
+    const dl = Object.values(S.marcas).filter(m => m.activa !== false).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")).map(m => `<option value="${esc(m.nombre + " · " + (m.espacio || ""))}">${esc(m.prefijo || "")}</option>`).join("");
     if ($("#dlRgMarcas").__h !== dl) { $("#dlRgMarcas").innerHTML = dl; $("#dlRgMarcas").__h = dl; }
     if (force || !S.rg.t || Date.now() - S.rg.t > 20000) { try { S.rg.data = chk(await sb.from("registros_personal").select("*").order("creado", {ascending: false}).limit(60)) || []; S.rg.t = Date.now(); } catch (er) { fail(er); } }
     const nom = r => r.tipo === "marca_nueva" ? r.datos.nombre : (S.marcas[r.datos.marca]?.nombre || r.datos.marca);
@@ -1670,12 +1672,13 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     const nuevas = S.rv.nuevas.map(x => ({id: null, nid: x.id, nombre: x.nombre, espacio: x.espacio, celular: x.celular, estado: "no registrada", r: x}));
     const okN = rows.filter(x => x.r.en_tienda === true).length, noN = rows.filter(x => x.r.en_tienda === false).length;
     const fil = x => S.rv.f === "todos" || (S.rv.f === "falta" && x.r.en_tienda == null && x.id) || (S.rv.f === "no" && x.r.en_tienda === false) || (S.rv.f === "nueva" && !x.id) || x.estado === S.rv.f;
-    const all = [...rows, ...nuevas].filter(fil).filter(x => !q || [x.nombre, x.espacio, x.celular].join(" ").toLowerCase().includes(q));
+    const qp = prefDe(q), pfx = id => String(S.marcas[id]?.prefijo || "").toUpperCase();
+    const all = [...rows, ...nuevas].filter(fil).filter(x => !q || [x.nombre, x.espacio, x.celular].join(" ").toLowerCase().includes(q) || (x.id && qp.length >= 2 && pfx(x.id) === qp));
     const chip = e => e === "pagado" ? `<span class="chip ok">Pagado</span>` : e === "pendiente" ? `<span class="chip bad">Pago pendiente</span>` : e === "se retira" ? `<span class="chip warn">Se retira</span>` : e === "no registrada" ? `<span class="chip g">No registrada</span>` : `<span class="chip">Por definir</span>`;
     const tri = x => { const v = x.r.en_tienda, k = x.id ? `data-rvm="${esc(x.id)}"` : `data-rvn="${esc(x.nid)}"`;
       return `<span class="row" style="gap:4px;flex-wrap:nowrap"><button class="b sm${v === true ? " pri" : ""}" type="button" ${k} data-v="1" aria-pressed="${v === true}">✓ Está</button><button class="b sm${v === false ? " danger" : ""}" type="button" ${k} data-v="0" aria-pressed="${v === false}">✗ No está</button></span>`; };
     let h = `<div class="dnk" style="margin-top:12px"><div class="tt"><span>Revisados</span><b>${okN + noN} de ${rows.length}</b><small>${okN} están · ${noN} no están</small></div><div class="ef"><span>Pagaron su espacio</span><b>${rows.filter(x => x.estado === "pagado").length}</b><small>de ${rows.length} marcas</small></div><div class="qr"><span>No registradas</span><b>${nuevas.length}</b><small>encontradas en la tienda</small></div></div>`;
-    h += all.length ? `<div class="tbl" style="margin-top:12px"><table><thead><tr><th>Emprendimiento</th><th>Espacio</th><th>¿Está en la tienda?</th><th>Pago del mes</th><th>Nota</th></tr></thead><tbody>${all.map(x => `<tr><td><b>${esc(x.nombre)}</b>${x.celular ? `<div class="small muted num">${esc(x.celular)}</div>` : ""}</td><td class="small">${esc(x.espacio || "—")}</td><td>${tri(x)}</td><td>${chip(x.estado)}</td><td><input class="rvnota" ${x.id ? `data-rvnm="${esc(x.id)}"` : `data-rvnn="${esc(x.nid)}"`} value="${esc(x.r.nota || "")}" placeholder="Anotar…" style="min-width:140px" aria-label="Nota"></td></tr>`).join("")}</tbody></table></div>`
+    h += all.length ? `<div class="tbl" style="margin-top:12px"><table><thead><tr><th>Emprendimiento</th><th>Espacio</th><th>¿Está en la tienda?</th><th>Pago del mes</th><th>Nota</th></tr></thead><tbody>${all.map(x => `<tr><td><b>${esc(x.nombre)}</b>${x.id && S.marcas[x.id]?.prefijo ? ` <span class="chip g num">${esc(S.marcas[x.id].prefijo)}</span>` : ""}${x.celular ? `<div class="small muted num">${esc(x.celular)}</div>` : ""}</td><td class="small">${esc(x.espacio || "—")}</td><td>${tri(x)}</td><td>${chip(x.estado)}</td><td><input class="rvnota" ${x.id ? `data-rvnm="${esc(x.id)}"` : `data-rvnn="${esc(x.nid)}"`} value="${esc(x.r.nota || "")}" placeholder="Anotar…" style="min-width:140px" aria-label="Nota"></td></tr>`).join("")}</tbody></table></div>`
       : `<p class="small muted" style="margin:12px 0 0">No hay emprendimientos en este filtro.</p>`;
     if ($("#rvRes").contains(document.activeElement) && document.activeElement.matches("input")) return;
     $("#rvRes").innerHTML = h;

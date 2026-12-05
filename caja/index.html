@@ -209,6 +209,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       <button role="tab" data-tab="stock" aria-selected="false">Stock</button>
       <button role="tab" data-tab="inv" aria-selected="false">Inventario</button>
       <button role="tab" data-tab="canje" aria-selected="false">Canjes 🎁</button>
+      <button role="tab" data-tab="rev" aria-selected="false">Revisión ✓</button>
       <button role="tab" class="soc" data-tab="hist" aria-selected="false">Historial stock</button>
       <button role="tab" class="soc" data-tab="desc" aria-selected="false">Descuentos</button>
       <button role="tab" class="soc" data-tab="liq" aria-selected="false">Liquidación</button>
@@ -296,6 +297,34 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
         </div>
       </div>
       <div id="ciRes"></div>
+    </div>
+  </section>
+
+  <section data-view="rev" hidden>
+    <div class="panel" style="margin-top:18px">
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:flex-end">
+        <div><h2 style="margin:0">Revisión de emprendimientos</h2><div class="small muted">Recorre la tienda espacio por espacio: marca ✓ si la marca está en la tienda y anota lo que veas. El estado del pago se actualiza solo.</div></div>
+        <label class="f" style="margin:0;flex:0 1 240px">Buscar<input id="rvQ" type="search" placeholder="Marca, espacio o celular" autocomplete="off"></label>
+      </div>
+      <div class="row" id="rvFil" style="gap:6px;flex-wrap:wrap;margin-top:10px">
+        <button class="b sm" type="button" data-rvf="todos">Todos</button>
+        <button class="b sm" type="button" data-rvf="falta">Sin revisar</button>
+        <button class="b sm" type="button" data-rvf="pendiente">Pago pendiente</button>
+        <button class="b sm" type="button" data-rvf="pagado">Pagado</button>
+        <button class="b sm" type="button" data-rvf="no">No está en la tienda</button>
+        <button class="b sm" type="button" data-rvf="nueva">No registradas</button>
+      </div>
+      <div id="rvRes"></div>
+      <details class="panel" id="rvNuevaBox" style="margin-top:6px">
+        <summary><b>+ Agregar un emprendimiento que no está en la lista</b></summary>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+          <label class="f" style="flex:1 1 200px">Nombre o marca<input id="rvNNom" placeholder="Lo que dice su etiqueta o letrero"></label>
+          <label class="f" style="flex:0 1 160px">Espacio<input id="rvNEsp" placeholder="Ej. M7-N2-A"></label>
+          <label class="f" style="flex:0 1 160px">Celular<input id="rvNCel" inputmode="tel" placeholder="Si aparece"></label>
+          <label class="f" style="flex:1 1 220px">Nota<input id="rvNNota" placeholder="Qué productos tiene, etc."></label>
+        </div>
+        <button class="b pri" type="button" id="rvNAdd">Agregar a la revisión</button>
+      </details>
     </div>
   </section>
 
@@ -645,7 +674,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       for (const k of ["pagos", "liquidaciones", "donaciones"]) loaders[k] = async () => {};
       loaders.marcas = async () => { const d = chk(await sb.rpc("marcas_caja")); S.marcas = {}; (d || []).forEach(m => S.marcas[m.id] = m); };
       loaders.ventas = async () => { const d = await todo(() => sb.from("ventas").select("*").eq("dia", HOY()).order("fecha", {ascending: false}).order("id")); S.ventas = {}; d.forEach(v => S.ventas[v.id] = v); };
-      if (!["caja", "cierre", "stock", "inv", "canje"].includes(S.tab)) $('nav.tabs button[data-tab="caja"]').click();
+      if (!["caja", "cierre", "stock", "inv", "canje", "rev"].includes(S.tab)) $('nav.tabs button[data-tab="caja"]').click();
     }
     try { await Promise.all(Object.values(loaders).map(f => f())); } catch (e) { fail(e); }
     sb.channel("caja").on("postgres_changes", {event: "*", schema: "public"}, p => { if (loaders[p.table]) refresh(p.table); }).subscribe();
@@ -1544,6 +1573,56 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     try { chk(await sb.from("marcas").update({saldo_pagado: true}).eq("id", id)); S.marcas[id].saldo_pagado = true; toast("Saldo registrado: " + S.marcas[id].nombre); renderCobros(); } catch (er) { fail(er); }
   });
 
+  // ---------- revisión de la tienda (personal y socios): ¿está en la tienda? ¿pagó su espacio? (sin montos) ----------
+  S.rv = {f: "todos", q: "", est: null, marcas: [], t: 0, per: null};
+  loaders.revision_tienda = async () => { S.rv.t = 0; };
+  const rvPer = () => { const d = laPaz(); let y = d.getFullYear(), m = d.getMonth(); if (d.getDate() < 29) { m--; if (m < 0) { m = 11; y--; } } return y + "-" + pad(m + 1); };
+  async function rvLoad(force) {
+    if (!force && S.rv.t && Date.now() - S.rv.t < 20000) return;
+    S.rv.per = rvPer();
+    const [e, r] = await Promise.all([sb.rpc("revision_estado"), sb.from("revision_tienda").select("*").eq("periodo", S.rv.per)]);
+    if (e.error) throw e.error; if (r.error) throw r.error;
+    S.rv.marcas = e.data || []; S.rv.est = {}; S.rv.nuevas = [];
+    (r.data || []).forEach(x => x.marca ? S.rv.est[x.marca] = x : S.rv.nuevas.push(x));
+    S.rv.t = Date.now();
+  }
+  async function renderRev(force) {
+    try { await rvLoad(force); } catch (er) { $("#rvRes").innerHTML = `<p class="small" style="color:var(--bad)">No se pudo cargar la revisión: ${esc(er.message || er)}</p>`; return; }
+    $$("#rvFil [data-rvf]").forEach(x => { const on = x.dataset.rvf === S.rv.f; x.classList.toggle("pri", on); x.setAttribute("aria-pressed", on); });
+    const est = S.rv.est, q = S.rv.q.trim().toLowerCase();
+    const rows = S.rv.marcas.map(m => ({...m, r: est[m.id] || {}}));
+    const nuevas = S.rv.nuevas.map(x => ({id: null, nid: x.id, nombre: x.nombre, espacio: x.espacio, celular: x.celular, estado: "no registrada", r: x}));
+    const okN = rows.filter(x => x.r.en_tienda === true).length, noN = rows.filter(x => x.r.en_tienda === false).length;
+    const fil = x => S.rv.f === "todos" || (S.rv.f === "falta" && x.r.en_tienda == null && x.id) || (S.rv.f === "no" && x.r.en_tienda === false) || (S.rv.f === "nueva" && !x.id) || x.estado === S.rv.f;
+    const all = [...rows, ...nuevas].filter(fil).filter(x => !q || [x.nombre, x.espacio, x.celular].join(" ").toLowerCase().includes(q));
+    const chip = e => e === "pagado" ? `<span class="chip ok">Pagado</span>` : e === "pendiente" ? `<span class="chip bad">Pago pendiente</span>` : e === "se retira" ? `<span class="chip warn">Se retira</span>` : e === "no registrada" ? `<span class="chip g">No registrada</span>` : `<span class="chip">Por definir</span>`;
+    const tri = x => { const v = x.r.en_tienda, k = x.id ? `data-rvm="${esc(x.id)}"` : `data-rvn="${esc(x.nid)}"`;
+      return `<span class="row" style="gap:4px;flex-wrap:nowrap"><button class="b sm${v === true ? " pri" : ""}" type="button" ${k} data-v="1" aria-pressed="${v === true}">✓ Está</button><button class="b sm${v === false ? " danger" : ""}" type="button" ${k} data-v="0" aria-pressed="${v === false}">✗ No está</button></span>`; };
+    let h = `<div class="dnk" style="margin-top:12px"><div class="tt"><span>Revisados</span><b>${okN + noN} de ${rows.length}</b><small>${okN} están · ${noN} no están</small></div><div class="ef"><span>Pagaron su espacio</span><b>${rows.filter(x => x.estado === "pagado").length}</b><small>de ${rows.length} marcas</small></div><div class="qr"><span>No registradas</span><b>${nuevas.length}</b><small>encontradas en la tienda</small></div></div>`;
+    h += all.length ? `<div class="tbl" style="margin-top:12px"><table><thead><tr><th>Emprendimiento</th><th>Espacio</th><th>¿Está en la tienda?</th><th>Pago del mes</th><th>Nota</th></tr></thead><tbody>${all.map(x => `<tr><td><b>${esc(x.nombre)}</b>${x.celular ? `<div class="small muted num">${esc(x.celular)}</div>` : ""}</td><td class="small">${esc(x.espacio || "—")}</td><td>${tri(x)}</td><td>${chip(x.estado)}</td><td><input class="rvnota" ${x.id ? `data-rvnm="${esc(x.id)}"` : `data-rvnn="${esc(x.nid)}"`} value="${esc(x.r.nota || "")}" placeholder="Anotar…" style="min-width:140px" aria-label="Nota"></td></tr>`).join("")}</tbody></table></div>`
+      : `<p class="small muted" style="margin:12px 0 0">No hay emprendimientos en este filtro.</p>`;
+    if ($("#rvRes").contains(document.activeElement) && document.activeElement.matches("input")) return;
+    $("#rvRes").innerHTML = h;
+  }
+  async function rvSave(marca, nid, patch) {
+    try {
+      if (marca) { const cur = S.rv.est[marca] || {}; const row = {periodo: S.rv.per, marca, en_tienda: cur.en_tienda ?? null, nota: cur.nota ?? null, ...patch, actualizado: new Date().toISOString()};
+        const d = chk(await sb.from("revision_tienda").upsert(row, {onConflict: "periodo,marca"}).select().single()); S.rv.est[marca] = d; }
+      else { const d = chk(await sb.from("revision_tienda").update({...patch, actualizado: new Date().toISOString()}).eq("id", nid).select().single()); const i = S.rv.nuevas.findIndex(x => x.id === nid); if (i >= 0) S.rv.nuevas[i] = d; }
+    } catch (er) { fail(er); }
+  }
+  $("#rvFil").addEventListener("click", e => { const f = e.target.closest("[data-rvf]"); if (f) { S.rv.f = f.dataset.rvf; renderRev(); } });
+  $("#rvQ").addEventListener("input", e => { S.rv.q = e.target.value; renderRev(); });
+  $("#rvRes").addEventListener("click", async e => { const b = e.target.closest("[data-v]"); if (!b) return; const v = b.dataset.v === "1";
+    const m = b.dataset.rvm, n = b.dataset.rvn, cur = m ? (S.rv.est[m] || {}).en_tienda : (S.rv.nuevas.find(x => x.id === n) || {}).en_tienda;
+    await rvSave(m, n, {en_tienda: cur === v ? null : v}); renderRev(); });
+  $("#rvRes").addEventListener("change", async e => { const i = e.target.closest(".rvnota"); if (!i) return; await rvSave(i.dataset.rvnm, i.dataset.rvnn, {nota: i.value.trim() || null}); toast("Nota guardada"); });
+  $("#rvNAdd").addEventListener("click", async () => {
+    const nombre = $("#rvNNom").value.trim(); if (!nombre) return toast("Escribe el nombre o lo que dice su etiqueta.");
+    try { chk(await sb.from("revision_tienda").insert({periodo: S.rv.per || rvPer(), nombre, espacio: $("#rvNEsp").value.trim() || null, celular: $("#rvNCel").value.trim() || null, nota: $("#rvNNota").value.trim() || null, nueva: true, en_tienda: true}));
+      ["#rvNNom", "#rvNEsp", "#rvNCel", "#rvNNota"].forEach(k => $(k).value = ""); toast("Agregado: " + nombre); renderRev(true); } catch (er) { fail(er); }
+  });
+
   // ---------- donaciones (solo socios): se registran con foto y se descuentan del stock sin contar como venta ----------
   S.don = []; S.donF = "esperada"; S.donFix = null; let donFoto = null, donEncId = null;
   function renderDon() {
@@ -1902,6 +1981,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     if (S.tab === "hist") renderHistStock();
     if (S.tab === "desc") renderDesc();
     if (S.tab === "canje" && !S.cj.open) renderCanje();
+    if (S.tab === "rev") renderRev();
     if (S.tab === "marcas") { renderMarcas(); const q = $("#qrImg"); if (S.aj.qr) { q.src = IMG(S.aj.qr); q.hidden = false; } else q.hidden = true; }
   }
   try { const t = localStorage.getItem("tab"); if (t) { const b = $(`nav.tabs button[data-tab="${t}"]`); b && b.click(); } } catch {}

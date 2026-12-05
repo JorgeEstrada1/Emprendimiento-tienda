@@ -210,6 +210,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       <button role="tab" data-tab="inv" aria-selected="false">Inventario</button>
       <button role="tab" data-tab="canje" aria-selected="false">Canjes 🎁</button>
       <button role="tab" data-tab="rev" aria-selected="false">Revisión ✓</button>
+      <button role="tab" data-tab="reg" aria-selected="false">Registrar ✍</button>
       <button role="tab" class="soc" data-tab="hist" aria-selected="false">Historial stock</button>
       <button role="tab" class="soc" data-tab="desc" aria-selected="false">Descuentos</button>
       <button role="tab" class="soc" data-tab="liq" aria-selected="false">Liquidación</button>
@@ -298,6 +299,43 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       </div>
       <div id="ciRes"></div>
     </div>
+  </section>
+
+  <section data-view="reg" hidden>
+    <div class="panel noemp-hide" id="rgAprob" style="margin-top:18px"></div>
+    <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:18px">
+      <form class="panel" id="rgMarca">
+        <h2 style="margin:0">Llegó un emprendimiento nuevo</h2>
+        <p class="small muted" style="margin:0">Llénalo con la persona al lado. Coco lo aprueba y se crea su usuario.</p>
+        <label class="f">Nombre del emprendimiento<input name="nombre" required placeholder="Ej. Paletas Rosa"></label>
+        <label class="f">Nombre completo de la dueña o dueño<input name="titular" required placeholder="Como en su carnet"></label>
+        <label class="f">Celular<input name="celular" required inputmode="tel" placeholder="Ej. 71234567"></label>
+        <label class="f">¿Qué vende?<input name="rubro" required placeholder="Ej. paletas de fruta"></label>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <label class="f" style="flex:1 1 140px">Espacio que eligió<input name="espacio" placeholder="Ej. M7-N2-A o heladera"></label>
+          <label class="f" style="flex:1 1 120px">Precio al mes (Bs)<input name="tarifa" type="number" min="0" step="1" placeholder="150"></label>
+        </div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <label class="f" style="flex:1 1 120px">Pagó ahora (Bs)<input name="monto" type="number" min="0" step="0.5" placeholder="0 si todavía no"></label>
+          <label class="f" style="flex:1 1 120px">Cómo pagó<select name="metodo"><option value="efectivo">Efectivo</option><option value="QR">QR</option></select></label>
+        </div>
+        <label class="f">Nota<input name="nota" placeholder="Algo más que Coco deba saber"></label>
+        <button class="b pri" type="submit">Enviar a Coco</button>
+      </form>
+      <form class="panel" id="rgPago">
+        <h2 style="margin:0">Un emprendimiento pagó su espacio</h2>
+        <p class="small muted" style="margin:0">Para pagos de marcas que ya están en la tienda.</p>
+        <label class="f">Marca<input name="marca" list="dlRgMarcas" required placeholder="Escribe y elige de la lista" autocomplete="off"></label>
+        <datalist id="dlRgMarcas"></datalist>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <label class="f" style="flex:1 1 120px">Monto (Bs)<input name="monto" type="number" min="0.5" step="0.5" required></label>
+          <label class="f" style="flex:1 1 120px">Cómo pagó<select name="metodo"><option value="efectivo">Efectivo</option><option value="QR">QR</option></select></label>
+        </div>
+        <label class="f">Nota<input name="nota" placeholder="Nro. de comprobante, quién pagó…"></label>
+        <button class="b pri" type="submit">Enviar a Coco</button>
+      </form>
+    </div>
+    <div class="panel" style="margin-top:18px"><h2 style="margin:0">Últimos registros</h2><div id="rgList"></div></div>
   </section>
 
   <section data-view="rev" hidden>
@@ -674,7 +712,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       for (const k of ["pagos", "liquidaciones", "donaciones"]) loaders[k] = async () => {};
       loaders.marcas = async () => { const d = chk(await sb.rpc("marcas_caja")); S.marcas = {}; (d || []).forEach(m => S.marcas[m.id] = m); };
       loaders.ventas = async () => { const d = await todo(() => sb.from("ventas").select("*").eq("dia", HOY()).order("fecha", {ascending: false}).order("id")); S.ventas = {}; d.forEach(v => S.ventas[v.id] = v); };
-      if (!["caja", "cierre", "stock", "inv", "canje", "rev"].includes(S.tab)) $('nav.tabs button[data-tab="caja"]').click();
+      if (!["caja", "cierre", "stock", "inv", "canje", "rev", "reg"].includes(S.tab)) $('nav.tabs button[data-tab="caja"]').click();
     }
     try { await Promise.all(Object.values(loaders).map(f => f())); } catch (e) { fail(e); }
     sb.channel("caja").on("postgres_changes", {event: "*", schema: "public"}, p => { if (loaders[p.table]) refresh(p.table); }).subscribe();
@@ -1573,6 +1611,44 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     try { chk(await sb.from("marcas").update({saldo_pagado: true}).eq("id", id)); S.marcas[id].saldo_pagado = true; toast("Saldo registrado: " + S.marcas[id].nombre); renderCobros(); } catch (er) { fail(er); }
   });
 
+  // ---------- registros del personal: marcas nuevas y pagos que Coco aprueba ----------
+  S.rg = {data: [], t: 0, res: {}};
+  loaders.registros_personal = async () => { S.rg.t = 0; };
+  const marcaPorTexto = t => { const v = String(t || "").trim().toLowerCase(); return Object.values(S.marcas).find(m => (m.nombre + " · " + (m.espacio || "")).toLowerCase() === v) || Object.values(S.marcas).find(m => m.nombre.toLowerCase() === v); };
+  async function renderReg2(force) {
+    const dl = Object.values(S.marcas).filter(m => m.activa !== false).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")).map(m => `<option value="${esc(m.nombre + " · " + (m.espacio || ""))}"></option>`).join("");
+    if ($("#dlRgMarcas").__h !== dl) { $("#dlRgMarcas").innerHTML = dl; $("#dlRgMarcas").__h = dl; }
+    if (force || !S.rg.t || Date.now() - S.rg.t > 20000) { try { S.rg.data = chk(await sb.from("registros_personal").select("*").order("creado", {ascending: false}).limit(60)) || []; S.rg.t = Date.now(); } catch (er) { fail(er); } }
+    const nom = r => r.tipo === "marca_nueva" ? r.datos.nombre : (S.marcas[r.datos.marca]?.nombre || r.datos.marca);
+    const chip = e => e === "aprobado" ? `<span class="chip ok">Aprobado</span>` : e === "rechazado" ? `<span class="chip bad">Rechazado</span>` : `<span class="chip warn">Esperando a Coco</span>`;
+    const fh = iso => fechaCorta(iso) + " " + hora(iso);
+    const det = r => { const d = r.datos; return r.tipo === "marca_nueva" ? [d.titular, d.celular, d.rubro, d.espacio, d.tarifa ? "tarifa " + bs(d.tarifa) : "", +d.monto ? "pagó " + bs(d.monto) + " " + d.metodo : "sin pago", d.nota].filter(Boolean).map(esc).join(" · ") : ["pagó " + bs(d.monto) + " " + d.metodo, d.nota].filter(Boolean).map(esc).join(" · "); };
+    $("#rgList").innerHTML = S.rg.data.length ? `<div class="tbl"><table><tbody>${S.rg.data.map(r => `<tr><td class="small num">${fh(r.creado)}</td><td><b>${esc(nom(r))}</b> <span class="small muted">${r.tipo === "marca_nueva" ? "· marca nueva" : "· pago"}</span><div class="small muted">${det(r)}</div></td><td>${chip(r.estado)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="small muted" style="margin:0">Todavía no hay registros.</p>`;
+    if (S.rol === "empleado") { $("#rgAprob").hidden = true; return; }
+    const pend = S.rg.data.filter(r => r.estado === "pendiente");
+    const msg = x => `¡Hola ${x.titular ? x.titular.split(" ")[0] : ""}! Bienvenida a El Parralito 🍇 Te pasamos tu usuario de *${x.nombre}* para que registres tus productos:\n\nEnlace: https://jorgeestrada1.github.io/Emprendimiento-tienda/portal/?t=${x.token}\nPIN: *${x.pin}*\n\nAhí cargas cada producto con su nombre, precio y cantidad, y ves tus ventas y tu stock cuando quieras. Por favor no compartas tu PIN con nadie.`;
+    const hechos = Object.values(S.rg.res).filter(x => x.pin);
+    $("#rgAprob").hidden = !pend.length && !hechos.length;
+    $("#rgAprob").innerHTML = `<h2 style="margin:0">Por aprobar (${pend.length})</h2>` + (pend.length ? `<div class="tbl"><table><tbody>${pend.map(r => `<tr><td class="small num">${fh(r.creado)}</td><td><b>${esc(nom(r))}</b> <span class="small muted">${r.tipo === "marca_nueva" ? "· marca nueva" : "· pago"}</span><div class="small muted">${det(r)}</div></td><td class="r"><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="b sm pri" type="button" data-rgok="${esc(r.id)}">Aprobar</button><button class="b sm danger" type="button" data-rgno="${esc(r.id)}">Rechazar</button></span></td></tr>`).join("")}</tbody></table></div>` : `<p class="small muted" style="margin:0">Nada pendiente.</p>`) +
+      hechos.map(x => `<div class="liqcard" style="margin-top:10px"><div style="grid-column:1/-1"><b>Usuario creado: ${esc(x.nombre)}</b> <span class="small muted">· prefijo ${esc(x.prefijo)} · ${esc(x.celular || "")}${x.primer_periodo != null ? " · primer periodo " + bs(x.primer_periodo) + " (" + x.dias + " días)" : ""}</span><p class="small muted" style="margin:4px 0">Mándale esto solo por su chat privado, nunca al grupo:</p><textarea readonly rows="6" style="width:100%">${esc(msg(x).replace(/\\n/g, "\n"))}</textarea></div><div class="acts"><button class="b sm pri" type="button" data-rgcopy="${esc(x.marca)}">Copiar mensaje</button><button class="b sm" type="button" data-rgcerrar="${esc(x.marca)}">Listo, ya lo mandé</button></div></div>`).join("");
+    $$("#rgAprob textarea").forEach(t => t.value = t.value.replace(/\\n/g, "\n"));
+  }
+  $("#rgMarca").addEventListener("submit", async e => { e.preventDefault(); const f = new FormData(e.target), d = Object.fromEntries(f.entries());
+    for (const k in d) d[k] = String(d[k]).trim();
+    if (!/^\d{7,8}$/.test(d.celular.replace(/\D/g, "").slice(-8))) return toast("Revisa el celular (8 números).");
+    d.celular = d.celular.replace(/\D/g, "").slice(-8);
+    try { chk(await sb.from("registros_personal").insert({tipo: "marca_nueva", datos: d})); e.target.reset(); toast("Enviado a Coco: " + d.nombre); renderReg2(true); } catch (er) { fail(er); } });
+  $("#rgPago").addEventListener("submit", async e => { e.preventDefault(); const f = new FormData(e.target), m = marcaPorTexto(f.get("marca"));
+    if (!m) return toast("Elige la marca de la lista.");
+    const d = {marca: m.id, monto: String(f.get("monto")), metodo: f.get("metodo"), nota: String(f.get("nota") || "").trim()};
+    try { chk(await sb.from("registros_personal").insert({tipo: "pago", datos: d})); e.target.reset(); toast("Pago enviado a Coco: " + m.nombre); renderReg2(true); } catch (er) { fail(er); } });
+  $("#rgAprob").addEventListener("click", async e => {
+    const ok = e.target.closest("[data-rgok]"), no = e.target.closest("[data-rgno]"), cp = e.target.closest("[data-rgcopy]"), ce = e.target.closest("[data-rgcerrar]");
+    if (ok || no) { const b = ok || no; b.disabled = true; try { const r = chk(await sb.rpc("aprobar_registro", {p_id: (ok || no).dataset[ok ? "rgok" : "rgno"], p_ok: !!ok})); if (r && r.pin) S.rg.res[r.marca] = r; toast(ok ? "Aprobado" + (r && r.pago ? " · pago de " + bs(r.pago) + " registrado" : "") : "Rechazado"); refresh("marcas", "pagos"); renderReg2(true); } catch (er) { fail(er); b.disabled = false; } }
+    if (cp) { const t = cp.closest(".liqcard").querySelector("textarea"); try { await navigator.clipboard.writeText(t.value); toast("Mensaje copiado"); } catch { t.select(); document.execCommand("copy"); toast("Mensaje copiado"); } }
+    if (ce) { delete S.rg.res[ce.dataset.rgcerrar]; renderReg2(); }
+  });
+
   // ---------- revisión de la tienda (personal y socios): ¿está en la tienda? ¿pagó su espacio? (sin montos) ----------
   S.rv = {f: "todos", q: "", est: null, marcas: [], t: 0, per: null};
   loaders.revision_tienda = async () => { S.rv.t = 0; };
@@ -1982,6 +2058,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     if (S.tab === "desc") renderDesc();
     if (S.tab === "canje" && !S.cj.open) renderCanje();
     if (S.tab === "rev") renderRev();
+    if (S.tab === "reg") renderReg2();
     if (S.tab === "marcas") { renderMarcas(); const q = $("#qrImg"); if (S.aj.qr) { q.src = IMG(S.aj.qr); q.hidden = false; } else q.hidden = true; }
   }
   try { const t = localStorage.getItem("tab"); if (t) { const b = $(`nav.tabs button[data-tab="${t}"]`); b && b.click(); } } catch {}

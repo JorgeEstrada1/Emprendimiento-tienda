@@ -164,12 +164,10 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 
 #lblPrint{display:none}
 @media print{body.plb>*:not(#lblPrint){display:none!important}body.plb #lblPrint{display:block!important}body.plb{background:#fff!important;margin:0}}
-.lbl{box-sizing:border-box;overflow:hidden;display:flex;gap:1.5mm;align-items:center;padding:1.5mm;color:#000;background:#fff;font-family:Arial,Helvetica,sans-serif;break-after:page;page-break-after:always}
-.lbl svg{flex:none;display:block}
-.lbl .lt{min-width:0;flex:1;display:flex;flex-direction:column;gap:.6mm;line-height:1.1}
-.lbl .lc{font-weight:700;font-size:7pt;word-break:break-all}
+.lbl{box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:.8mm;padding:1.5mm 2mm;color:#000;background:#fff;font-family:Arial,Helvetica,sans-serif;break-after:page;page-break-after:always;line-height:1.1}
+.lbl .lc{font-family:"Courier New",Courier,monospace;font-weight:700;letter-spacing:.04em;white-space:nowrap;border:.35mm solid #000;border-radius:1mm;padding:.6mm 1mm;text-align:center}
 .lbl .ln{font-size:6.5pt;max-height:2.3em;overflow:hidden}
-.lbl .lp{font-weight:800;font-size:13pt;white-space:nowrap}
+.lbl .lp{font-weight:800;font-size:12pt;white-space:nowrap}
 #lbPrev{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 #lbPrev .lbl{border:1px dashed var(--line)}
 #scanBox{position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column}
@@ -367,7 +365,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 
   <section data-view="lbl" hidden>
     <div class="panel" style="margin-top:18px">
-      <div><h2 style="margin:0">Imprimir etiquetas con código QR</h2><div class="small muted">Elige la marca, marca los productos y cuántas etiquetas de cada uno. Cada etiqueta lleva el código, el nombre, el precio y un QR que la caja lee con la cámara del celular.</div></div>
+      <div><h2 style="margin:0">Imprimir etiquetas</h2><div class="small muted">Elige la marca y cuántas etiquetas de cada producto. Cada etiqueta lleva el código en letras grandes (la caja lo lee con la cámara del celular), el nombre y el precio.</div></div>
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px;align-items:flex-end">
         <label class="f" style="flex:1 1 260px;margin:0">Marca<input id="lbMarca" list="dlLbMarcas" placeholder="Nombre de la marca o prefijo" autocomplete="off"><datalist id="dlLbMarcas"></datalist></label>
         <label class="f" style="flex:0 1 150px;margin:0">Tamaño<select id="lbTam"><option value="50x30">50 × 30 mm</option><option value="40x30">40 × 30 mm</option><option value="60x40">60 × 40 mm</option></select></label>
@@ -672,9 +670,10 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 </div>
 <div class="toast" id="toast" hidden></div>
 <div id="lblPrint" aria-hidden="true"></div>
-<div id="scanBox" hidden role="dialog" aria-label="Escanear código">
-  <div id="scanVid"></div>
-  <footer><span id="scanMsg" class="small">Apunta la cámara al QR de la etiqueta</span><button class="b" type="button" id="scanCerrar">Listo</button></footer>
+<div id="scanBox" hidden role="dialog" aria-label="Leer código con la cámara">
+  <div style="position:relative;flex:1;min-height:0;overflow:hidden"><video id="scanVideo" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video><div id="scanGuia" style="position:absolute;left:8%;right:8%;top:40%;height:20%;border:3px solid #fff;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.45)"></div></div>
+  <div id="scanOpc" style="display:flex;gap:6px;flex-wrap:wrap;padding:8px 16px;background:#111"></div>
+  <footer><span id="scanMsg" class="small">Pon el código de la etiqueta dentro del recuadro</span><span class="row" style="gap:8px"><button class="b pri" type="button" id="scanLeer">📸 Leer</button><button class="b" type="button" id="scanCerrar">Listo</button></span></footer>
 </div>
 <div id="rcBox" hidden role="dialog" aria-label="Mensaje de recepción" style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px">
   <div class="panel" style="width:min(460px,100%);max-height:90vh;display:flex;flex-direction:column;gap:10px;margin:0">
@@ -1758,9 +1757,8 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
   // ---------- etiquetas con QR (se imprimen en la etiquetadora térmica) ----------
   S.lb = {marca: null, q: {}};
   const cargarJs = (src, g) => window[g] ? Promise.resolve() : new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = src; sc.onload = ok; sc.onerror = () => no(new Error("No se pudo cargar " + g + ". Revisa el internet.")); document.head.appendChild(sc); });
-  const qrSvg = (txt, mm) => { const q = qrcode(0, "M"); q.addData(txt); q.make(); const n = q.getModuleCount(); let d = ""; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c},${r}h1v1h-1z`; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ${n + 2} ${n + 2}" width="${mm}mm" height="${mm}mm" shape-rendering="crispEdges"><rect x="-1" y="-1" width="${n + 2}" height="${n + 2}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`; };
   const lbTam = () => { const [w, h] = $("#lbTam").value.split("x").map(Number); return {w, h}; };
-  const lbEtq = (p, t) => `<div class="lbl" style="width:${t.w}mm;height:${t.h}mm">${qrSvg(p.codigo, Math.min(t.h - 4, Math.round(t.w * 0.5)))}<div class="lt"><span class="lc">${esc(p.codigo)}</span><span class="ln">${esc(p.nombre)}</span><span class="lp">${esc(String(+p.precio))} Bs</span></div></div>`;
+  const lbEtq = (p, t) => { const c = String(p.codigo || ""), fs = Math.min(t.h * 0.3, (t.w - 7) / (Math.max(c.length, 6) * 0.66)); return `<div class="lbl" style="width:${t.w}mm;height:${t.h}mm"><span class="lc" style="font-size:${fs.toFixed(2)}mm">${esc(c)}</span><span class="ln">${esc(p.nombre)}</span><span class="lp">${esc(String(+p.precio))} Bs</span></div>`; };
   async function renderLbl() {
     const dl = marcasOrden().map(m => `<option value="${esc(m.nombre)}">${esc(m.prefijo || "")}</option>`).join("");
     if ($("#dlLbMarcas").__h !== dl) { $("#dlLbMarcas").innerHTML = dl; $("#dlLbMarcas").__h = dl; }
@@ -1772,7 +1770,6 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     const tot = Object.entries(S.lb.q).filter(([id, n]) => n > 0 && S.productos[id]);
     $("#lbTot").textContent = tot.length ? tot.reduce((a, [, n]) => a + n, 0) + " etiquetas en total" : "";
     if (!tot.length) { $("#lbPrev").innerHTML = `<p class="small muted">Elige productos para ver sus etiquetas.</p>`; return; }
-    try { await cargarJs("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js", "qrcode"); } catch (er) { $("#lbPrev").innerHTML = `<p class="small" style="color:var(--bad)">${esc(er.message)}</p>`; return; }
     const t = lbTam(); $("#lbPrev").innerHTML = tot.slice(0, 12).map(([id]) => lbEtq(S.productos[id], t)).join("") + (tot.length > 12 ? `<p class="small muted">…y ${tot.length - 12} productos más</p>` : "");
   }
   $("#lbMarca").addEventListener("change", e => { const v = nrm(e.target.value.trim()); const m = marcasOrden().find(x => nrm(x.nombre) === v) || marcaPorCodigo(e.target.value) || marcasOrden().find(x => nrm(x.nombre).includes(v)); S.lb.marca = m ? m.id : null; if (m) e.target.value = m.nombre; renderLbl(); });
@@ -1783,7 +1780,6 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
   $("#lbPrint").addEventListener("click", async () => {
     const tot = Object.entries(S.lb.q).filter(([id, n]) => n > 0 && S.productos[id]);
     if (!tot.length) return toast("Elige al menos una etiqueta.");
-    try { await cargarJs("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js", "qrcode"); } catch (er) { return fail(er); }
     const t = lbTam(), html = tot.map(([id, n]) => lbEtq(S.productos[id], t).repeat(n)).join("");
     $("#lblPrint").innerHTML = html;
     const st = document.createElement("style"); st.id = "lblPage"; st.textContent = `@page{size:${t.w}mm ${t.h}mm;margin:0}`; document.head.appendChild(st);
@@ -1798,23 +1794,46 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     $('nav.tabs button[data-tab="lbl"]').click();
   });
 
-  // ---------- escanear el QR de la etiqueta con la cámara (en la venta) ----------
-  S.sc = {cam: null, ult: "", t: 0};
-  async function scanCerrar() { $("#scanBox").hidden = true; try { if (S.sc.cam) { await S.sc.cam.stop(); S.sc.cam.clear(); } } catch {} S.sc.cam = null; }
+  // ---------- leer el código de la etiqueta con la cámara (OCR de letras) ----------
+  S.sc = {stream: null, ocr: null, busy: false};
+  const scNorm = c => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1").replace(/S/g, "5").replace(/B/g, "8").replace(/Z/g, "2");
+  const lev = (a, b) => { const m = a.length, n = b.length; if (!m || !n) return m + n; let p = Array.from({length: n + 1}, (_, j) => j); for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; };
+  async function scanCerrar() { $("#scanBox").hidden = true; try { S.sc.stream?.getTracks().forEach(t => t.stop()); } catch {} S.sc.stream = null; $("#scanVideo").srcObject = null; }
+  function scanAgregar(p) { $("#codIn").value = p.codigo; $("#codForm").requestSubmit(); try { navigator.vibrate?.(80); } catch {} $("#scanMsg").textContent = "✓ " + p.codigo + " · " + p.nombre + " — lee otro o toca Listo"; $("#scanOpc").innerHTML = ""; }
   $("#scanBtn").addEventListener("click", async () => {
-    try { await cargarJs("https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js", "Html5Qrcode"); } catch (er) { return fail(er); }
-    $("#scanBox").hidden = false; $("#scanMsg").textContent = "Apunta la cámara al QR de la etiqueta";
-    const cam = new Html5Qrcode("scanVid", {verbose: false, experimentalFeatures: {useBarCodeDetectorIfSupported: true}}); S.sc.cam = cam;
-    const leer = txt => {
-      const v = String(txt || "").trim(); if (!v) return;
-      if (v === S.sc.ult && Date.now() - S.sc.t < 2500) return; S.sc.ult = v; S.sc.t = Date.now();
-      $("#codIn").value = v; $("#codForm").requestSubmit();
-      try { navigator.vibrate?.(80); } catch {}
-      $("#scanMsg").textContent = "✓ " + v + " — sigue escaneando o toca Listo";
-    };
-    try { await cam.start({facingMode: "environment"}, {fps: 10, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.7); return {width: s, height: s}; }}, leer, () => {}); }
-    catch (er) { await scanCerrar(); toast("No se pudo abrir la cámara: da permiso de cámara al navegador para esta página."); }
+    $("#scanBox").hidden = false; $("#scanOpc").innerHTML = ""; $("#scanMsg").textContent = "Pon el código de la etiqueta dentro del recuadro y toca Leer";
+    try { S.sc.stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: "environment", width: {ideal: 1920}, height: {ideal: 1080}}, audio: false}); $("#scanVideo").srcObject = S.sc.stream; }
+    catch (er) { await scanCerrar(); return toast("No se pudo abrir la cámara: da permiso de cámara al navegador para esta página."); }
+    if (!S.sc.ocr) { try { await cargarJs("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js", "Tesseract");
+      S.sc.ocr = Tesseract.createWorker("eng").then(async w => { await w.setParameters({tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.bs", tessedit_pageseg_mode: "7"}); return w; }); } catch (er) { fail(er); } }
   });
+  $("#scanLeer").addEventListener("click", async () => {
+    if (S.sc.busy || !S.sc.stream) return; const v = $("#scanVideo"), g = $("#scanGuia");
+    if (!v.videoWidth) return toast("La cámara todavía está cargando…");
+    S.sc.busy = true; $("#scanLeer").disabled = true; $("#scanMsg").textContent = "Leyendo…";
+    try {
+      // recorta lo que está dentro del recuadro (el video se muestra con object-fit:cover)
+      const vr = v.getBoundingClientRect(), gr = g.getBoundingClientRect(), k = Math.max(vr.width / v.videoWidth, vr.height / v.videoHeight);
+      const ox = (vr.width - v.videoWidth * k) / 2, oy = (vr.height - v.videoHeight * k) / 2;
+      const sx = (gr.left - vr.left - ox) / k, sy = (gr.top - vr.top - oy) / k, sw = gr.width / k, sh = gr.height / k;
+      const cv = document.createElement("canvas"), esc2 = Math.min(2, 1600 / sw); cv.width = Math.round(sw * esc2); cv.height = Math.round(sh * esc2);
+      const cx = cv.getContext("2d"); cx.filter = "grayscale(1) contrast(1.6)"; cx.drawImage(v, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+      const w = await S.sc.ocr; if (!w) throw new Error("El lector de letras no cargó. Revisa el internet.");
+      const {data} = await w.recognize(cv); const txt = (data.text || "").replace(/\s+/g, "");
+      const leido = scNorm(txt);
+      if (leido.length < 4) { $("#scanMsg").textContent = "No pude leer el código. Acerca un poco más la etiqueta y vuelve a tocar Leer."; return; }
+      const cand = Object.values(S.productos).filter(p => p.codigo && p.stock > 0 && S.marcas[p.marca]?.activa !== false)
+        .map(p => ({p, d: lev(leido, scNorm(p.codigo))})).sort((a, b) => a.d - b.d).slice(0, 4);
+      const tope = Math.max(1, Math.floor(leido.length / 5));
+      if (cand[0] && cand[0].d <= tope && (!cand[1] || cand[1].d > cand[0].d)) return scanAgregar(cand[0].p);
+      const ok = cand.filter(c => c.d <= tope + 2);
+      if (!ok.length) { $("#scanMsg").textContent = "Leí «" + txt + "» pero no coincide con ningún producto. Intenta otra vez o escríbelo."; return; }
+      $("#scanMsg").textContent = "Leí «" + txt + "». ¿Cuál es?";
+      $("#scanOpc").innerHTML = ok.map(c => `<button class="b sm" type="button" data-scp="${esc(c.p.id)}">${esc(c.p.codigo)} · ${esc(c.p.nombre)}</button>`).join("");
+    } catch (er) { $("#scanMsg").textContent = "Error al leer: " + (er.message || er); }
+    finally { S.sc.busy = false; $("#scanLeer").disabled = false; }
+  });
+  $("#scanOpc").addEventListener("click", e => { const b = e.target.closest("[data-scp]"); if (b && S.productos[b.dataset.scp]) scanAgregar(S.productos[b.dataset.scp]); });
   $("#scanCerrar").addEventListener("click", scanCerrar);
 
   // ---------- asistente (chat) para el personal: consulta stock, productos y marcas sin montos ----------

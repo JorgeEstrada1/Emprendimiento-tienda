@@ -151,6 +151,16 @@ textarea.rep{min-height:220px;font-family:var(--f-num);font-size:.82rem}
 details summary{cursor:pointer;font-weight:700}
 @media (prefers-reduced-motion:no-preference){.prod,button.b{transition:border-color .15s,background .15s}}
 body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!important}body.emp #stockList input{pointer-events:none;border-color:transparent;background:transparent}
+
+#aiBtn{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:40;border-radius:999px;padding:12px 16px;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+#aiBox{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:41;width:min(380px,calc(100vw - 24px));height:min(520px,calc(100vh - 120px));display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 30px rgba(0,0,0,.3)}
+#aiBox header{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+#aiLog{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+#aiLog .m{max-width:88%;padding:8px 11px;border-radius:12px;white-space:pre-wrap;line-height:1.4;font-size:14px;overflow-wrap:anywhere}
+#aiLog .u{align-self:flex-end;background:var(--grape-soft);color:var(--ink)}
+#aiLog .a{align-self:flex-start;background:var(--bg);border:1px solid var(--line)}
+#aiForm{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line)}
+#aiForm input{flex:1;min-width:0}
 </style>
 </head>
 <body>
@@ -211,6 +221,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       <button role="tab" data-tab="canje" aria-selected="false">Canjes 🎁</button>
       <button role="tab" data-tab="rev" aria-selected="false">Revisión ✓</button>
       <button role="tab" data-tab="reg" aria-selected="false">Registrar ✍</button>
+      <button role="tab" data-tab="ret" aria-selected="false">Retirar 📦</button>
       <button role="tab" class="soc" data-tab="hist" aria-selected="false">Historial stock</button>
       <button role="tab" class="soc" data-tab="desc" aria-selected="false">Descuentos</button>
       <button role="tab" class="soc" data-tab="liq" aria-selected="false">Liquidación</button>
@@ -336,6 +347,18 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       </form>
     </div>
     <div class="panel" style="margin-top:18px"><h2 style="margin:0">Últimos registros</h2><div id="rgList"></div></div>
+  </section>
+
+  <section data-view="ret" hidden>
+    <div class="panel" style="margin-top:18px">
+      <div><h2 style="margin:0">Retirar productos del stock</h2><div class="small muted">Úsalo cuando una marca se lleva productos de la tienda (o algo se dañó). Se descuenta al instante y queda en el historial con tu nombre.</div></div>
+      <label class="f" style="margin-top:10px">Buscar producto<input id="rtQ" type="search" placeholder="Código (ej. CSF.O.10bs), nombre del producto o marca" autocomplete="off"></label>
+      <div id="rtRes"></div>
+    </div>
+    <div class="panel" style="margin-top:14px">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Retiros de los últimos 7 días</h2><button class="b sm" type="button" id="rtRef">Actualizar</button></div>
+      <div id="rtLog"><p class="small muted">Cargando…</p></div>
+    </div>
   </section>
 
   <section data-view="rev" hidden>
@@ -614,6 +637,12 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 </main>
 </div>
 <div class="toast" id="toast" hidden></div>
+<button class="b pri" type="button" id="aiBtn" hidden aria-expanded="false" aria-controls="aiBox">💬 Pregúntame</button>
+<div id="aiBox" hidden role="dialog" aria-label="Asistente de la tienda">
+  <header><b>Asistente del Parralito</b><span class="row" style="gap:6px"><button class="b sm" type="button" id="aiNuevo">Nuevo</button><button class="b sm" type="button" id="aiCerrar" aria-label="Cerrar">✕</button></span></header>
+  <div id="aiLog" aria-live="polite"><div class="m a">Hola 👋 Pregúntame por productos, códigos, cuántas quedan, dónde está una marca, su celular o si está al día con su pago. Ej: «¿cuántos OTG quedan de CSF?»</div></div>
+  <form id="aiForm" autocomplete="off"><input id="aiQ" placeholder="Escribe tu pregunta…" maxlength="500"><button class="b pri" type="submit">Enviar</button></form>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (() => {
@@ -702,17 +731,18 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     }
     showApp();
   }
-  function showLogin() { $("#appView").hidden = true; $("#joinView").hidden = true; $("#loginView").hidden = false; }
+  function showLogin() { $("#aiBtn").hidden = true; $("#aiBox").hidden = true; $("#appView").hidden = true; $("#joinView").hidden = true; $("#loginView").hidden = false; }
   function showJoin(email) { $("#appView").hidden = true; $("#loginView").hidden = true; $("#joinView").hidden = false; $("#joinEmail").textContent = email; }
   async function showApp() {
     $("#loginView").hidden = true; $("#joinView").hidden = true; $("#appView").hidden = false;
+    $("#aiBtn").hidden = false;
     if (S.rol === "empleado") {
       // Personal: solo vender, recibir mercadería y ver stock. Sin dinero, tarifas ni liquidaciones.
       document.body.classList.add("emp");
       for (const k of ["pagos", "liquidaciones", "donaciones"]) loaders[k] = async () => {};
       loaders.marcas = async () => { const d = chk(await sb.rpc("marcas_caja")); S.marcas = {}; (d || []).forEach(m => S.marcas[m.id] = m); };
       loaders.ventas = async () => { const d = await todo(() => sb.from("ventas").select("*").eq("dia", HOY()).order("fecha", {ascending: false}).order("id")); S.ventas = {}; d.forEach(v => S.ventas[v.id] = v); };
-      if (!["caja", "cierre", "stock", "inv", "canje", "rev", "reg"].includes(S.tab)) $('nav.tabs button[data-tab="caja"]').click();
+      if (!["caja", "cierre", "stock", "inv", "canje", "rev", "reg", "ret"].includes(S.tab)) $('nav.tabs button[data-tab="caja"]').click();
     }
     try { await Promise.all(Object.values(loaders).map(f => f())); } catch (e) { fail(e); }
     sb.channel("caja").on("postgres_changes", {event: "*", schema: "public"}, p => { if (loaders[p.table]) refresh(p.table); }).subscribe();
@@ -1651,6 +1681,70 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     if (ce) { delete S.rg.res[ce.dataset.rgcerrar]; renderReg2(); }
   });
 
+
+
+  // ---------- asistente (chat) para el personal: consulta stock, productos y marcas sin montos ----------
+  S.ai = {msgs: [], busy: false};
+  const aiAdd = (cls, t) => { const d = document.createElement("div"); d.className = "m " + cls; d.textContent = t; $("#aiLog").appendChild(d); $("#aiLog").scrollTop = $("#aiLog").scrollHeight; return d; };
+  $("#aiBtn").addEventListener("click", () => { const o = $("#aiBox").hidden; $("#aiBox").hidden = !o; $("#aiBtn").setAttribute("aria-expanded", o); if (o) $("#aiQ").focus(); });
+  $("#aiCerrar").addEventListener("click", () => { $("#aiBox").hidden = true; $("#aiBtn").setAttribute("aria-expanded", false); });
+  $("#aiNuevo").addEventListener("click", () => { S.ai.msgs = []; $$("#aiLog .m").forEach((x, i) => i && x.remove()); });
+  $("#aiForm").addEventListener("submit", async e => {
+    e.preventDefault(); const q = $("#aiQ").value.trim(); if (!q || S.ai.busy) return;
+    $("#aiQ").value = ""; aiAdd("u", q); S.ai.msgs.push({role: "user", content: q}); S.ai.busy = true;
+    const w = aiAdd("a", "Pensando…");
+    try {
+      const {data, error} = await sb.functions.invoke("asistente", {body: {mensajes: S.ai.msgs.slice(-12)}});
+      if (error) throw error;
+      const t = data?.texto || data?.error || "No tengo respuesta."; w.textContent = t; S.ai.msgs.push({role: "assistant", content: t});
+    } catch (er) { w.textContent = "No pude conectar con el asistente. Revisa el internet e intenta otra vez."; S.ai.msgs.pop(); }
+    S.ai.busy = false; $("#aiLog").scrollTop = $("#aiLog").scrollHeight;
+  });
+
+  // ---------- retirar productos del stock (personal y socios): queda en el historial con el nombre de quien retiró ----------
+  S.rt = {q: "", log: null, t: 0, arm: null};
+  const RT_MOT = ["La marca se lo llevó", "Producto dañado", "Producto vencido", "Corrección de conteo", "Otro"];
+  async function rtLoadLog(force) {
+    if (!force && S.rt.log && Date.now() - S.rt.t < 20000) return;
+    try { S.rt.log = chk(await sb.rpc("retiros_recientes")) || []; S.rt.t = Date.now(); } catch (er) { S.rt.log = []; $("#rtLog").innerHTML = `<p class="small" style="color:var(--bad)">No se pudo cargar: ${esc(er.message || er)}</p>`; return; }
+    $("#rtLog").innerHTML = S.rt.log.length ? `<div class="tbl"><table><tbody>${S.rt.log.map(r => `<tr><td class="small num">${fechaCorta(r.fecha)} ${hora(r.fecha)}</td><td><b>${esc(S.marcas[r.marca]?.nombre || r.marca)}</b> <span class="small muted num">${esc(r.codigo || "")}</span><div class="small muted">${esc(r.nombre)} · ${esc(r.detalle || "")}</div></td><td class="r num">${r.cambio} <span class="small muted">(${r.antes}→${r.despues})</span></td><td class="small">${esc(r.usuario || "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="small muted">No hubo retiros en los últimos 7 días.</p>`;
+  }
+  function renderRet() {
+    rtLoadLog();
+    const q = nrm(S.rt.q.trim()), box = $("#rtRes");
+    if (box.contains(document.activeElement) && document.activeElement.matches("input,select")) return;
+    if (q.length < 2) { box.innerHTML = `<p class="small muted" style="margin:10px 0 0">Escribe al menos 2 letras o el código de la etiqueta.</p>`; return; }
+    const qp = prefDe(S.rt.q), mp = qp.length >= 2 ? marcaPorCodigo(S.rt.q) : null;
+    const hits = Object.values(S.productos).filter(p => p.stock > 0 && S.marcas[p.marca]?.activa !== false && (nrm(p.codigo).includes(q) || nrm(p.nombre).includes(q) || nrm(S.marcas[p.marca]?.nombre).includes(q) || (mp && p.marca === mp.id && nrm(p.codigo).startsWith(q))))
+      .sort((a, b) => (nrm(b.codigo) === q) - (nrm(a.codigo) === q) || a.nombre.localeCompare(b.nombre, "es")).slice(0, 30);
+    box.innerHTML = hits.length ? hits.map(p => `<div class="row" style="gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap" data-rtp="${esc(p.id)}">
+      ${p.foto ? `<img src="${esc(IMG(p.foto))}" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:8px;flex:none">` : ""}
+      <div style="flex:1 1 200px;min-width:0"><b>${esc(p.nombre)}</b><div class="small muted num">${esc(p.codigo || "")} · ${esc(S.marcas[p.marca]?.nombre || p.marca)}</div><span class="chip g">Quedan ${p.stock}</span></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;align-items:flex-end;flex:1 1 300px">
+        <label class="f" style="margin:0;flex:0 0 80px">Cantidad<input type="number" class="rtCant" min="1" max="${p.stock}" value="1" inputmode="numeric"></label>
+        <label class="f" style="margin:0;flex:1 1 160px">Motivo<select class="rtMot">${RT_MOT.map(m => `<option>${esc(m)}</option>`).join("")}</select></label>
+        <label class="f" style="margin:0;flex:1 1 160px">Nota<input class="rtNota" placeholder="Ej. lo recogió la dueña"></label>
+        <button class="b danger" type="button" data-rtgo="${esc(p.id)}">Retirar</button>
+      </div></div>`).join("") : `<p class="small muted" style="margin:10px 0 0">No encontré productos con stock que coincidan.</p>`;
+  }
+  $("#rtQ").addEventListener("input", e => { S.rt.q = e.target.value; S.rt.arm = null; renderRet(); });
+  $("#rtRef").addEventListener("click", () => { rtLoadLog(true); });
+  $("#rtRes").addEventListener("click", async e => {
+    const b = e.target.closest("[data-rtgo]"); if (!b) return;
+    const row = b.closest("[data-rtp]"), p = S.productos[b.dataset.rtgo]; if (!p) return;
+    const cant = parseInt(row.querySelector(".rtCant").value, 10), mot = row.querySelector(".rtMot").value, nota = row.querySelector(".rtNota").value.trim();
+    if (!(cant >= 1) || cant > p.stock) return toast("Cantidad entre 1 y " + p.stock);
+    if (mot === "Otro" && !nota) return toast("Escribe en la nota qué pasó.");
+    if (S.rt.arm !== b) { S.rt.arm = b; b.textContent = `¿Retirar ${cant}? Toca otra vez`; setTimeout(() => { if (S.rt.arm === b) { S.rt.arm = null; b.textContent = "Retirar"; } }, 3500); return; }
+    S.rt.arm = null; b.disabled = true;
+    try {
+      const r = chk(await sb.rpc("retirar_stock", {p_producto: p.id, p_cant: cant, p_motivo: mot, p_nota: nota || null}));
+      if (r?.error === "stock") throw new Error("solo quedan " + r.stock);
+      p.stock = r.despues; toast(`Retirado: ${cant} × ${p.nombre} (quedan ${r.despues})`);
+      S.rt.t = 0; renderRet(); rtLoadLog(true); refresh("productos");
+    } catch (er) { b.disabled = false; b.textContent = "Retirar"; fail(er); }
+  });
+
   // ---------- revisión de la tienda (personal y socios): ¿está en la tienda? ¿pagó su espacio? (sin montos) ----------
   S.rv = {f: "todos", q: "", est: null, marcas: [], t: 0, per: null};
   loaders.revision_tienda = async () => { S.rv.t = 0; };
@@ -1825,7 +1919,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 
   // ---------- historial de stock (solo lectura) ----------
   S.hs = {mid: "", data: [], t: 0};
-  const HS_TIPO = {ingreso: ["Dejó", "g"], alta: ["Producto nuevo", "g"], venta: ["Venta", "ok"], anulacion: ["Venta anulada", "warn"], donacion: ["Donación", "warn"], ajuste: ["Ajuste manual", "bad"], ajuste_sistema: ["Corrección del sistema", "bad"], eliminado: ["Producto eliminado", "bad"], corte: ["Stock al iniciar", ""]};
+  const HS_TIPO = {ingreso: ["Dejó", "g"], alta: ["Producto nuevo", "g"], venta: ["Venta", "ok"], anulacion: ["Venta anulada", "warn"], donacion: ["Donación", "warn"], ajuste: ["Ajuste manual", "bad"], ajuste_sistema: ["Corrección del sistema", "bad"], eliminado: ["Producto eliminado", "bad"], retiro: ["Retiro", "warn"], corte: ["Stock al iniciar", ""]};
   const hsQuien = (r, sinUsuario) => { const n = r.usuario || (r.por ? S.ih.socios?.[r.por] : ""); if (!n) return r.por ? "usuario de caja" : sinUsuario; const rol = r.usuario_rol === "empleado" ? "personal" : r.usuario_rol === "socio" ? "socio" : ""; return n + (rol ? " (" + rol + ")" : ""); };
   const hsGrupo = t => t === "ingreso" || t === "alta" ? "ingreso" : t === "venta" ? "venta" : t === "donacion" ? "donacion" : t === "corte" ? "corte" : "ajuste";
   const hsNrm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -2062,6 +2156,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     if (S.tab === "canje" && !S.cj.open) renderCanje();
     if (S.tab === "rev") renderRev();
     if (S.tab === "reg") renderReg2();
+    if (S.tab === "ret") renderRet();
     if (S.tab === "marcas") { renderMarcas(); const q = $("#qrImg"); if (S.aj.qr) { q.src = IMG(S.aj.qr); q.hidden = false; } else q.hidden = true; }
   }
   try { const t = localStorage.getItem("tab"); if (t) { const b = $(`nav.tabs button[data-tab="${t}"]`); b && b.click(); } } catch {}

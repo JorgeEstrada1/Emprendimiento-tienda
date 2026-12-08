@@ -161,6 +161,20 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 #aiLog .a{align-self:flex-start;background:var(--bg);border:1px solid var(--line)}
 #aiForm{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line)}
 #aiForm input{flex:1;min-width:0}
+
+#lblPrint{display:none}
+@media print{body.plb>*:not(#lblPrint){display:none!important}body.plb #lblPrint{display:block!important}body.plb{background:#fff!important;margin:0}}
+.lbl{box-sizing:border-box;overflow:hidden;display:flex;gap:1.5mm;align-items:center;padding:1.5mm;color:#000;background:#fff;font-family:Arial,Helvetica,sans-serif;break-after:page;page-break-after:always}
+.lbl svg{flex:none;display:block}
+.lbl .lt{min-width:0;flex:1;display:flex;flex-direction:column;gap:.6mm;line-height:1.1}
+.lbl .lc{font-weight:700;font-size:7pt;word-break:break-all}
+.lbl .ln{font-size:6.5pt;max-height:2.3em;overflow:hidden}
+.lbl .lp{font-weight:800;font-size:13pt;white-space:nowrap}
+#lbPrev{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#lbPrev .lbl{border:1px dashed var(--line)}
+#scanBox{position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column}
+#scanBox #scanVid{flex:1;min-height:0}
+#scanBox footer{display:flex;gap:8px;justify-content:space-between;align-items:center;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:#111;color:#fff}
 </style>
 </head>
 <body>
@@ -222,6 +236,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       <button role="tab" data-tab="rev" aria-selected="false">Revisión ✓</button>
       <button role="tab" data-tab="reg" aria-selected="false">Registrar ✍</button>
       <button role="tab" data-tab="ret" aria-selected="false">Retirar 📦</button>
+      <button role="tab" data-tab="lbl" aria-selected="false">Etiquetas 🏷️</button>
       <button role="tab" class="soc" data-tab="hist" aria-selected="false">Historial stock</button>
       <button role="tab" class="soc" data-tab="desc" aria-selected="false">Descuentos</button>
       <button role="tab" class="soc" data-tab="liq" aria-selected="false">Liquidación</button>
@@ -241,6 +256,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
         <form id="codForm" class="row" autocomplete="off" style="margin-bottom:6px">
           <label class="f">Código del producto<input id="codIn" placeholder="Ej. GDA.GC.15bs y Enter" autocapitalize="characters"></label>
           <button class="b pri" type="submit">Agregar</button>
+          <button class="b" type="button" id="scanBtn" title="Escanear con la cámara">📷 Escanear</button>
         </form>
         <label class="f">O busca por marca
           <input id="cajaMarca" list="dlMarcas" placeholder="Escribe la marca o el espacio (ej. Ticuva, M13)" autocomplete="off">
@@ -347,6 +363,24 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       </form>
     </div>
     <div class="panel" style="margin-top:18px"><h2 style="margin:0">Últimos registros</h2><div id="rgList"></div></div>
+  </section>
+
+  <section data-view="lbl" hidden>
+    <div class="panel" style="margin-top:18px">
+      <div><h2 style="margin:0">Imprimir etiquetas con código QR</h2><div class="small muted">Elige la marca, marca los productos y cuántas etiquetas de cada uno. Cada etiqueta lleva el código, el nombre, el precio y un QR que la caja lee con la cámara del celular.</div></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px;align-items:flex-end">
+        <label class="f" style="flex:1 1 260px;margin:0">Marca<input id="lbMarca" list="dlLbMarcas" placeholder="Nombre de la marca o prefijo" autocomplete="off"><datalist id="dlLbMarcas"></datalist></label>
+        <label class="f" style="flex:0 1 150px;margin:0">Tamaño<select id="lbTam"><option value="50x30">50 × 30 mm</option><option value="40x30">40 × 30 mm</option><option value="60x40">60 × 40 mm</option></select></label>
+      </div>
+      <div id="lbList" style="margin-top:10px"></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
+        <button class="b pri" type="button" id="lbPrint">🖨️ Imprimir etiquetas</button>
+        <button class="b" type="button" id="lbLimpiar">Vaciar lista</button>
+        <span class="small muted" id="lbTot"></span>
+      </div>
+      <h3 style="margin:16px 0 0">Vista previa</h3>
+      <div id="lbPrev"><p class="small muted">Elige productos para ver sus etiquetas.</p></div>
+    </div>
   </section>
 
   <section data-view="ret" hidden>
@@ -637,12 +671,17 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 </main>
 </div>
 <div class="toast" id="toast" hidden></div>
+<div id="lblPrint" aria-hidden="true"></div>
+<div id="scanBox" hidden role="dialog" aria-label="Escanear código">
+  <div id="scanVid"></div>
+  <footer><span id="scanMsg" class="small">Apunta la cámara al QR de la etiqueta</span><button class="b" type="button" id="scanCerrar">Listo</button></footer>
+</div>
 <div id="rcBox" hidden role="dialog" aria-label="Mensaje de recepción" style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px">
   <div class="panel" style="width:min(460px,100%);max-height:90vh;display:flex;flex-direction:column;gap:10px;margin:0">
     <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Mensaje para Coco 📲</h2><button class="b sm" type="button" id="rcCerrar" aria-label="Cerrar">✕</button></div>
     <p class="small muted" style="margin:0">Mándale este mensaje por WhatsApp a Coco con lo que acabas de recibir.</p>
     <textarea id="rcTxt" rows="12" style="width:100%;font:inherit;font-size:14px;flex:1;min-height:180px"></textarea>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="b pri" type="button" id="rcCopiar">Copiar mensaje</button><a class="b" id="rcWa" href="#" target="_blank" rel="noopener">Abrir WhatsApp</a></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="b pri" type="button" id="rcCopiar">Copiar mensaje</button><a class="b" id="rcWa" href="#" target="_blank" rel="noopener">Abrir WhatsApp</a><button class="b" type="button" id="rcLbl">🏷️ Imprimir sus etiquetas</button></div>
   </div>
 </div>
 <button class="b pri" type="button" id="aiBtn" hidden aria-expanded="false" aria-controls="aiBox">💬 Pregúntame</button>
@@ -750,7 +789,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       for (const k of ["pagos", "liquidaciones", "donaciones"]) loaders[k] = async () => {};
       loaders.marcas = async () => { const d = chk(await sb.rpc("marcas_caja")); S.marcas = {}; (d || []).forEach(m => S.marcas[m.id] = m); };
       loaders.ventas = async () => { const d = await todo(() => sb.from("ventas").select("*").eq("dia", HOY()).order("fecha", {ascending: false}).order("id")); S.ventas = {}; d.forEach(v => S.ventas[v.id] = v); };
-      if (!["caja", "cierre", "stock", "inv", "canje", "rev", "reg", "ret"].includes(S.tab)) $('nav.tabs button[data-tab="caja"]').click();
+      if (!["caja", "cierre", "stock", "inv", "canje", "rev", "reg", "ret", "lbl"].includes(S.tab)) $('nav.tabs button[data-tab="caja"]').click();
     }
     try { await Promise.all(Object.values(loaders).map(f => f())); } catch (e) { fail(e); }
     sb.channel("caja").on("postgres_changes", {event: "*", schema: "public"}, p => { if (loaders[p.table]) refresh(p.table); }).subscribe();
@@ -1696,6 +1735,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 
   // ---------- mensaje de WhatsApp al recibir mercadería ----------
   async function rcMostrar(lotes) {
+    S.rc = {lotes};
     try { await loaders.productos(); } catch {}
     if (!S.ih.socios) { try { const so = await sb.from("socios").select("user_id,nombre"); S.ih.socios = Object.fromEntries((so.data || []).map(x => [x.user_id, x.nombre])); } catch {} }
     const quien = S.ih.socios?.[S.uid] || "", ahora = new Date().toISOString();
@@ -1713,6 +1753,69 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
   $("#rcCerrar").addEventListener("click", () => $("#rcBox").hidden = true);
   $("#rcBox").addEventListener("click", e => { if (e.target.id === "rcBox") $("#rcBox").hidden = true; });
   $("#rcCopiar").addEventListener("click", async () => { const t = $("#rcTxt"); try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand("copy"); } toast("Mensaje copiado: pégalo en el WhatsApp de Coco"); });
+
+
+  // ---------- etiquetas con QR (se imprimen en la etiquetadora térmica) ----------
+  S.lb = {marca: null, q: {}};
+  const cargarJs = (src, g) => window[g] ? Promise.resolve() : new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = src; sc.onload = ok; sc.onerror = () => no(new Error("No se pudo cargar " + g + ". Revisa el internet.")); document.head.appendChild(sc); });
+  const qrSvg = (txt, mm) => { const q = qrcode(0, "M"); q.addData(txt); q.make(); const n = q.getModuleCount(); let d = ""; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c},${r}h1v1h-1z`; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ${n + 2} ${n + 2}" width="${mm}mm" height="${mm}mm" shape-rendering="crispEdges"><rect x="-1" y="-1" width="${n + 2}" height="${n + 2}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`; };
+  const lbTam = () => { const [w, h] = $("#lbTam").value.split("x").map(Number); return {w, h}; };
+  const lbEtq = (p, t) => `<div class="lbl" style="width:${t.w}mm;height:${t.h}mm">${qrSvg(p.codigo, Math.min(t.h - 4, Math.round(t.w * 0.5)))}<div class="lt"><span class="lc">${esc(p.codigo)}</span><span class="ln">${esc(p.nombre)}</span><span class="lp">${esc(String(+p.precio))} Bs</span></div></div>`;
+  async function renderLbl() {
+    const dl = marcasOrden().map(m => `<option value="${esc(m.nombre)}">${esc(m.prefijo || "")}</option>`).join("");
+    if ($("#dlLbMarcas").__h !== dl) { $("#dlLbMarcas").innerHTML = dl; $("#dlLbMarcas").__h = dl; }
+    const m = S.lb.marca && S.marcas[S.lb.marca];
+    if (!$("#lbList").contains(document.activeElement)) {
+      $("#lbList").innerHTML = !m ? `<p class="small muted">Elige una marca para ver sus productos.</p>` : (() => { const ps = prodsDe(m.id).filter(p => p.codigo);
+        return ps.length ? `<div class="row" style="gap:6px;margin-bottom:6px"><button class="b sm" type="button" data-lbtodo="stock">Todos (1 por unidad en stock)</button><button class="b sm" type="button" data-lbtodo="uno">Todos (1 de cada uno)</button><button class="b sm" type="button" data-lbtodo="0">Ninguno</button></div><div class="tbl"><table><tbody>${ps.map(p => `<tr><td><b>${esc(p.nombre)}</b><div class="small muted num">${esc(p.codigo)} · ${bs(p.precio)} · quedan ${p.stock}</div></td><td class="r" style="width:110px"><input type="number" min="0" max="500" inputmode="numeric" data-lbq="${esc(p.id)}" value="${S.lb.q[p.id] || 0}" aria-label="Etiquetas de ${esc(p.nombre)}" style="width:80px"></td></tr>`).join("")}</tbody></table></div>` : `<p class="small muted">Esta marca no tiene productos con código.</p>`; })();
+    }
+    const tot = Object.entries(S.lb.q).filter(([id, n]) => n > 0 && S.productos[id]);
+    $("#lbTot").textContent = tot.length ? tot.reduce((a, [, n]) => a + n, 0) + " etiquetas en total" : "";
+    if (!tot.length) { $("#lbPrev").innerHTML = `<p class="small muted">Elige productos para ver sus etiquetas.</p>`; return; }
+    try { await cargarJs("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js", "qrcode"); } catch (er) { $("#lbPrev").innerHTML = `<p class="small" style="color:var(--bad)">${esc(er.message)}</p>`; return; }
+    const t = lbTam(); $("#lbPrev").innerHTML = tot.slice(0, 12).map(([id]) => lbEtq(S.productos[id], t)).join("") + (tot.length > 12 ? `<p class="small muted">…y ${tot.length - 12} productos más</p>` : "");
+  }
+  $("#lbMarca").addEventListener("change", e => { const v = nrm(e.target.value.trim()); const m = marcasOrden().find(x => nrm(x.nombre) === v) || marcaPorCodigo(e.target.value) || marcasOrden().find(x => nrm(x.nombre).includes(v)); S.lb.marca = m ? m.id : null; if (m) e.target.value = m.nombre; renderLbl(); });
+  $("#lbTam").addEventListener("change", () => renderLbl());
+  $("#lbList").addEventListener("input", e => { const i = e.target.closest("[data-lbq]"); if (!i) return; S.lb.q[i.dataset.lbq] = Math.max(0, Math.min(500, parseInt(i.value, 10) || 0)); clearTimeout(S.lb.tm); S.lb.tm = setTimeout(() => { i.blur?.(); renderLbl(); }, 600); });
+  $("#lbList").addEventListener("click", e => { const b = e.target.closest("[data-lbtodo]"); if (!b || !S.lb.marca) return; prodsDe(S.lb.marca).filter(p => p.codigo).forEach(p => S.lb.q[p.id] = b.dataset.lbtodo === "stock" ? Math.max(0, p.stock) : b.dataset.lbtodo === "uno" ? 1 : 0); renderLbl(); });
+  $("#lbLimpiar").addEventListener("click", () => { S.lb.q = {}; renderLbl(); });
+  $("#lbPrint").addEventListener("click", async () => {
+    const tot = Object.entries(S.lb.q).filter(([id, n]) => n > 0 && S.productos[id]);
+    if (!tot.length) return toast("Elige al menos una etiqueta.");
+    try { await cargarJs("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js", "qrcode"); } catch (er) { return fail(er); }
+    const t = lbTam(), html = tot.map(([id, n]) => lbEtq(S.productos[id], t).repeat(n)).join("");
+    $("#lblPrint").innerHTML = html;
+    const st = document.createElement("style"); st.id = "lblPage"; st.textContent = `@page{size:${t.w}mm ${t.h}mm;margin:0}`; document.head.appendChild(st);
+    document.body.classList.add("plb");
+    const fin = () => { document.body.classList.remove("plb"); st.remove(); $("#lblPrint").innerHTML = ""; window.removeEventListener("afterprint", fin); };
+    window.addEventListener("afterprint", fin); setTimeout(() => window.print(), 50);
+  });
+  $("#rcLbl").addEventListener("click", () => {
+    S.lb.q = {}; let mid = null;
+    (S.rc?.lotes || []).forEach(l => l.items.forEach(i => { const p = Object.values(S.productos).find(x => x.marca === l.ing.marca && (x.codigo === i.codigo || (x.nombre === i.nombre && +x.precio === +i.precio))); if (p) { S.lb.q[p.id] = (S.lb.q[p.id] || 0) + i.cant; mid = p.marca; } }));
+    S.lb.marca = mid; $("#lbMarca").value = mid ? S.marcas[mid].nombre : ""; $("#rcBox").hidden = true;
+    $('nav.tabs button[data-tab="lbl"]').click();
+  });
+
+  // ---------- escanear el QR de la etiqueta con la cámara (en la venta) ----------
+  S.sc = {cam: null, ult: "", t: 0};
+  async function scanCerrar() { $("#scanBox").hidden = true; try { if (S.sc.cam) { await S.sc.cam.stop(); S.sc.cam.clear(); } } catch {} S.sc.cam = null; }
+  $("#scanBtn").addEventListener("click", async () => {
+    try { await cargarJs("https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js", "Html5Qrcode"); } catch (er) { return fail(er); }
+    $("#scanBox").hidden = false; $("#scanMsg").textContent = "Apunta la cámara al QR de la etiqueta";
+    const cam = new Html5Qrcode("scanVid", {verbose: false, experimentalFeatures: {useBarCodeDetectorIfSupported: true}}); S.sc.cam = cam;
+    const leer = txt => {
+      const v = String(txt || "").trim(); if (!v) return;
+      if (v === S.sc.ult && Date.now() - S.sc.t < 2500) return; S.sc.ult = v; S.sc.t = Date.now();
+      $("#codIn").value = v; $("#codForm").requestSubmit();
+      try { navigator.vibrate?.(80); } catch {}
+      $("#scanMsg").textContent = "✓ " + v + " — sigue escaneando o toca Listo";
+    };
+    try { await cam.start({facingMode: "environment"}, {fps: 10, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.7); return {width: s, height: s}; }}, leer, () => {}); }
+    catch (er) { await scanCerrar(); toast("No se pudo abrir la cámara: da permiso de cámara al navegador para esta página."); }
+  });
+  $("#scanCerrar").addEventListener("click", scanCerrar);
 
   // ---------- asistente (chat) para el personal: consulta stock, productos y marcas sin montos ----------
   S.ai = {msgs: [], busy: false};
@@ -2188,6 +2291,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     if (S.tab === "rev") renderRev();
     if (S.tab === "reg") renderReg2();
     if (S.tab === "ret") renderRet();
+    if (S.tab === "lbl") renderLbl();
     if (S.tab === "marcas") { renderMarcas(); const q = $("#qrImg"); if (S.aj.qr) { q.src = IMG(S.aj.qr); q.hidden = false; } else q.hidden = true; }
   }
   try { const t = localStorage.getItem("tab"); if (t) { const b = $(`nav.tabs button[data-tab="${t}"]`); b && b.click(); } } catch {}

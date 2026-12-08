@@ -637,6 +637,14 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 </main>
 </div>
 <div class="toast" id="toast" hidden></div>
+<div id="rcBox" hidden role="dialog" aria-label="Mensaje de recepción" style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px">
+  <div class="panel" style="width:min(460px,100%);max-height:90vh;display:flex;flex-direction:column;gap:10px;margin:0">
+    <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Mensaje para Coco 📲</h2><button class="b sm" type="button" id="rcCerrar" aria-label="Cerrar">✕</button></div>
+    <p class="small muted" style="margin:0">Mándale este mensaje por WhatsApp a Coco con lo que acabas de recibir.</p>
+    <textarea id="rcTxt" rows="12" style="width:100%;font:inherit;font-size:14px;flex:1;min-height:180px"></textarea>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="b pri" type="button" id="rcCopiar">Copiar mensaje</button><a class="b" id="rcWa" href="#" target="_blank" rel="noopener">Abrir WhatsApp</a></div>
+  </div>
+</div>
 <button class="b pri" type="button" id="aiBtn" hidden aria-expanded="false" aria-controls="aiBox">💬 Pregúntame</button>
 <div id="aiBox" hidden role="dialog" aria-label="Asistente de la tienda">
   <header><b>Asistente del Parralito</b><span class="row" style="gap:6px"><button class="b sm" type="button" id="aiNuevo">Nuevo</button><button class="b sm" type="button" id="aiCerrar" aria-label="Cerrar">✕</button></span></header>
@@ -1124,6 +1132,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
         if (items.some(i => !(i.precio >= 0))) return toast("Revisa los precios: hay uno vacío o inválido.");
         const cambiados = items.filter((i, k) => i.precio !== +ing.items[k].precio).length;
         r.disabled = true; chk(await sb.rpc("recibir_ingreso", {p_id: ing.id, p_items: items}));
+        rcMostrar([{ing, items}]);
         toast("Recibido: " + items.reduce((a, i) => a + i.cant, 0) + " unidades sumadas al stock" + (cambiados ? " · " + cambiados + " con precio corregido (código nuevo: avisa a la marca)" : "")); refresh("ingresos", "productos");
       }
       const rt = e.target.closest("[data-recibirtodo]");
@@ -1132,11 +1141,12 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
         const lotes = cards.map(c => { const ing = S.pend.find(i => i.id === c.dataset.ing); return ing && {ing, items: itemsDe(c, ing)}; }).filter(Boolean);
         if (lotes.some(l => l.items.some(i => !(i.precio >= 0)))) return toast("Revisa los precios: hay uno vacío o inválido.");
         rt.disabled = true; rt.textContent = "Recibiendo…";
-        let uds = 0, cambiados = 0, ok = 0;
+        let uds = 0, cambiados = 0, ok = 0; const hechos = [];
         try {
-          for (const l of lotes) { chk(await sb.rpc("recibir_ingreso", {p_id: l.ing.id, p_items: l.items})); ok++; uds += l.items.reduce((a, i) => a + i.cant, 0); cambiados += l.items.filter((i, k) => i.precio !== +l.ing.items[k].precio).length; }
+          for (const l of lotes) { chk(await sb.rpc("recibir_ingreso", {p_id: l.ing.id, p_items: l.items})); ok++; hechos.push(l); uds += l.items.reduce((a, i) => a + i.cant, 0); cambiados += l.items.filter((i, k) => i.precio !== +l.ing.items[k].precio).length; }
           toast("Recibido todo: " + uds + " unidades de " + ok + " cargas sumadas al stock" + (cambiados ? " · " + cambiados + " con precio corregido (código nuevo: avisa a la marca)" : ""));
         } catch (er) { toast("Se recibieron " + ok + " de " + lotes.length + " cargas. " + (er?.message || "Revisa la conexión y vuelve a tocar el botón.")); }
+        if (hechos.length) rcMostrar(hechos);
         S.abiertos.delete(g.dataset.grupo); refresh("ingresos", "productos");
       }
       if (e.target.closest("[data-agrupar]")) { S.agrupar = !S.agrupar; try { localStorage.setItem("agrupar", S.agrupar ? "1" : "0"); } catch {} renderStock(); }
@@ -1682,6 +1692,27 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
   });
 
 
+
+
+  // ---------- mensaje de WhatsApp al recibir mercadería ----------
+  async function rcMostrar(lotes) {
+    try { await loaders.productos(); } catch {}
+    if (!S.ih.socios) { try { const so = await sb.from("socios").select("user_id,nombre"); S.ih.socios = Object.fromEntries((so.data || []).map(x => [x.user_id, x.nombre])); } catch {} }
+    const quien = S.ih.socios?.[S.uid] || "", ahora = new Date().toISOString();
+    const porMarca = {};
+    lotes.forEach(l => (porMarca[l.ing.marca] ||= []).push(...l.items.filter(i => i.cant > 0)));
+    const cod = (mid, i) => i.codigo || Object.values(S.productos).find(p => p.marca === mid && p.nombre === i.nombre && +p.precio === +i.precio)?.codigo || "";
+    let uds = 0;
+    const partes = Object.entries(porMarca).map(([mid, its]) => {
+      const m = S.marcas[mid] || {}; const u = its.reduce((a, i) => a + i.cant, 0); uds += u;
+      return `*${m.nombre || mid}*${m.espacio ? " (" + m.espacio + ")" : ""}\n` + its.map(i => `• ${i.cant} × ${i.nombre}${cod(mid, i) ? " — " + cod(mid, i) : ""} — ${i.precio} Bs`).join("\n") + `\nTotal: ${u} unidades`;
+    });
+    const t = `📦 *Mercadería recibida — El Parralito*\n📅 ${fechaCorta(ahora)} ${hora(ahora)}${quien ? "\n👤 Recibió: " + quien : ""}\n\n` + partes.join("\n\n") + (partes.length > 1 ? `\n\n*Total general: ${uds} unidades*` : "");
+    $("#rcTxt").value = t; $("#rcWa").href = "https://wa.me/?text=" + encodeURIComponent(t); $("#rcBox").hidden = false;
+  }
+  $("#rcCerrar").addEventListener("click", () => $("#rcBox").hidden = true);
+  $("#rcBox").addEventListener("click", e => { if (e.target.id === "rcBox") $("#rcBox").hidden = true; });
+  $("#rcCopiar").addEventListener("click", async () => { const t = $("#rcTxt"); try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand("copy"); } toast("Mensaje copiado: pégalo en el WhatsApp de Coco"); });
 
   // ---------- asistente (chat) para el personal: consulta stock, productos y marcas sin montos ----------
   S.ai = {msgs: [], busy: false};

@@ -1881,6 +1881,29 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
   S.sc = {stream: null, ocr: null, busy: false};
   const scNorm = c => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1").replace(/S/g, "5").replace(/B/g, "8").replace(/Z/g, "2");
   const lev = (a, b) => { const m = a.length, n = b.length; if (!m || !n) return m + n; let p = Array.from({length: n + 1}, (_, j) => j); for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; };
+  // distancia del código dentro de una línea más larga (no importa lo que haya antes o después)
+  const subDist = (t, c) => { const m = c.length, n = t.length; if (!m) return 99; let p = new Array(n + 1).fill(0); for (let i = 1; i <= m; i++) { const q = [i]; for (let j = 1; j <= n; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (c[i - 1] === t[j - 1] ? 0 : 1)); p = q; } return Math.min(...p); };
+  function scanBuscar(texto) {
+    const lineas = String(texto || "").split(/\n+/).map(scNorm).filter(l => l.length >= 3);
+    const todo = nrm(texto);
+    const cand = Object.values(S.productos).filter(p => p.codigo && S.marcas[p.marca]?.activa !== false).map(p => {
+      const c = scNorm(p.codigo); let d = 99; for (const l of lineas) d = Math.min(d, subDist(l, c), lev(l, c));
+      const nom = nrm(p.nombre).split(/\s+/).filter(x => x.length >= 4), aciertos = nom.filter(x => todo.includes(x.slice(0, 5))).length;
+      return {p, d, r: d / Math.max(c.length, 1) - (nom.length ? 0.15 * aciertos / nom.length : 0) - (p.stock > 0 ? 0.02 : 0)};
+    }).sort((a, b) => a.r - b.r);
+    return cand;
+  }
+  // dos versiones de la foto: gris con contraste estirado, y blanco/negro (umbral de Otsu un poco más bajo para quitar la tela de fondo)
+  function scanVistas(cx, W, H) {
+    const im = cx.getImageData(0, 0, W, H), d = im.data, n = W * H, g = new Uint8ClampedArray(n), hist = new Array(256).fill(0);
+    for (let i = 0; i < n; i++) { const v = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000 | 0; g[i] = v; hist[v]++; }
+    let lo = 0, hi = 255, acc = 0; for (; lo < 255 && (acc += hist[lo]) < n * 0.01; lo++); acc = 0; for (; hi > 0 && (acc += hist[hi]) < n * 0.01; hi--);
+    const k = 255 / Math.max(1, hi - lo), h2 = new Array(256).fill(0); for (let i = 0; i < n; i++) { g[i] = (g[i] - lo) * k; h2[g[i]]++; }
+    let sum = 0; for (let t = 0; t < 256; t++) sum += t * h2[t];
+    let wB = 0, sB = 0, best = 0, otsu = 128; for (let t = 0; t < 256; t++) { wB += h2[t]; if (!wB || wB === n) continue; sB += t * h2[t]; const mB = sB / wB, mF = (sum - sB) / (n - wB), b = wB * (n - wB) * (mB - mF) ** 2; if (b > best) { best = b; otsu = t; } }
+    const mk = f => { const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d"), o = x.createImageData(W, H); for (let i = 0; i < n; i++) { const v = f(g[i]); o.data[i * 4] = o.data[i * 4 + 1] = o.data[i * 4 + 2] = v; o.data[i * 4 + 3] = 255; } x.putImageData(o, 0, 0); return c; };
+    return [mk(v => v), mk(v => v > otsu * 0.75 ? 255 : 0)];
+  }
   async function scanCerrar() { $("#scanBox").hidden = true; try { S.sc.stream?.getTracks().forEach(t => t.stop()); } catch {} S.sc.stream = null; $("#scanVideo").srcObject = null; }
   function scanAgregar(p) { $("#codIn").value = p.codigo; $("#codForm").requestSubmit(); try { navigator.vibrate?.(80); } catch {} $("#scanMsg").textContent = "✓ " + p.codigo + " · " + p.nombre + " — lee otro o toca Listo"; $("#scanOpc").innerHTML = ""; }
   $("#scanBtn").addEventListener("click", async () => {
@@ -1888,7 +1911,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     try { S.sc.stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: "environment", width: {ideal: 1920}, height: {ideal: 1080}}, audio: false}); $("#scanVideo").srcObject = S.sc.stream; }
     catch (er) { await scanCerrar(); return toast("No se pudo abrir la cámara: da permiso de cámara al navegador para esta página."); }
     if (!S.sc.ocr) { try { await cargarJs("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js", "Tesseract");
-      S.sc.ocr = Tesseract.createWorker("eng").then(async w => { await w.setParameters({tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.bs", tessedit_pageseg_mode: "7"}); return w; }); } catch (er) { fail(er); } }
+      S.sc.ocr = Tesseract.createWorker("eng"); } catch (er) { fail(er); } }
   });
   $("#scanLeer").addEventListener("click", async () => {
     if (S.sc.busy || !S.sc.stream) return; const v = $("#scanVideo"), g = $("#scanGuia");
@@ -1899,19 +1922,21 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       const vr = v.getBoundingClientRect(), gr = g.getBoundingClientRect(), k = Math.max(vr.width / v.videoWidth, vr.height / v.videoHeight);
       const ox = (vr.width - v.videoWidth * k) / 2, oy = (vr.height - v.videoHeight * k) / 2;
       const sx = (gr.left - vr.left - ox) / k, sy = (gr.top - vr.top - oy) / k, sw = gr.width / k, sh = gr.height / k;
-      const cv = document.createElement("canvas"), esc2 = Math.min(2, 1600 / sw); cv.width = Math.round(sw * esc2); cv.height = Math.round(sh * esc2);
-      const cx = cv.getContext("2d"); cx.filter = "grayscale(1) contrast(1.6)"; cx.drawImage(v, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+      const cv = document.createElement("canvas"), esc2 = Math.min(1, 1400 / sw); cv.width = Math.round(sw * esc2); cv.height = Math.round(sh * esc2);
+      const cx = cv.getContext("2d", {willReadFrequently: true}); cx.drawImage(v, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+      const vistas = scanVistas(cx, cv.width, cv.height);
       const w = await S.sc.ocr; if (!w) throw new Error("El lector de letras no cargó. Revisa el internet.");
-      const {data} = await w.recognize(cv); const txt = (data.text || "").replace(/\s+/g, "");
-      const leido = scNorm(txt);
-      if (leido.length < 4) { $("#scanMsg").textContent = "No pude leer el código. Acerca un poco más la etiqueta y vuelve a tocar Leer."; return; }
-      const cand = Object.values(S.productos).filter(p => p.codigo && p.stock > 0 && S.marcas[p.marca]?.activa !== false)
-        .map(p => ({p, d: lev(leido, scNorm(p.codigo))})).sort((a, b) => a.d - b.d).slice(0, 4);
-      const tope = Math.max(1, Math.floor(leido.length / 5));
-      if (cand[0] && cand[0].d <= tope && (!cand[1] || cand[1].d > cand[0].d)) return scanAgregar(cand[0].p);
-      const ok = cand.filter(c => c.d <= tope + 2);
-      if (!ok.length) { $("#scanMsg").textContent = "Leí «" + txt + "» pero no coincide con ningún producto. Intenta otra vez o escríbelo."; return; }
-      $("#scanMsg").textContent = "Leí «" + txt + "». ¿Cuál es?";
+      let cand = [], txt = "";
+      for (const [img, psm] of [[vistas[0], "11"], [vistas[1], "6"], [vistas[0], "6"], [vistas[1], "11"]]) {
+        await w.setParameters({tessedit_pageseg_mode: psm, tessedit_char_whitelist: ""});
+        const {data} = await w.recognize(img); txt += "\n" + (data.text || "");
+        cand = scanBuscar(txt);
+        if (cand[0] && cand[0].r <= 0.2 && (!cand[1] || cand[1].r - cand[0].r >= 0.08)) return scanAgregar(cand[0].p);
+      }
+      const visto = txt.split(/\n+/).map(x => x.trim()).filter(x => x.length > 2).slice(0, 2).join(" / ");
+      const ok = cand.filter(c => c.r <= 0.45).slice(0, 4);
+      if (!ok.length) { $("#scanMsg").textContent = "Leí «" + visto + "» pero no coincide con ningún producto. Acerca la etiqueta o escríbelo."; return; }
+      $("#scanMsg").textContent = "¿Cuál es?";
       $("#scanOpc").innerHTML = ok.map(c => `<button class="b sm" type="button" data-scp="${esc(c.p.id)}">${esc(c.p.codigo)} · ${esc(c.p.nombre)}</button>`).join("");
     } catch (er) { $("#scanMsg").textContent = "Error al leer: " + (er.message || er); }
     finally { S.sc.busy = false; $("#scanLeer").disabled = false; }

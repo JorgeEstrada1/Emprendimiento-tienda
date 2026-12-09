@@ -373,9 +373,11 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       <div id="lbList" style="margin-top:10px"></div>
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
         <button class="b pri" type="button" id="lbPrint">🖨️ Imprimir etiquetas</button>
+        <button class="b pri" type="button" id="lbBt">📲 Imprimir por Bluetooth</button>
         <button class="b" type="button" id="lbLimpiar">Vaciar lista</button>
         <span class="small muted" id="lbTot"></span>
       </div>
+      <p class="small muted" id="lbBtEst" style="margin:8px 0 0">«Imprimir por Bluetooth» funciona con la mini impresora térmica desde Chrome en Android (no en iPhone). La primera vez elige la impresora en la lista.</p>
       <h3 style="margin:16px 0 0">Vista previa</h3>
       <div id="lbPrev"><p class="small muted">Elige productos para ver sus etiquetas.</p></div>
     </div>
@@ -1792,6 +1794,86 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     (S.rc?.lotes || []).forEach(l => l.items.forEach(i => { const p = Object.values(S.productos).find(x => x.marca === l.ing.marca && (x.codigo === i.codigo || (x.nombre === i.nombre && +x.precio === +i.precio))); if (p) { S.lb.q[p.id] = (S.lb.q[p.id] || 0) + i.cant; mid = p.marca; } }));
     S.lb.marca = mid; $("#lbMarca").value = mid ? S.marcas[mid].nombre : ""; $("#rcBox").hidden = true;
     $('nav.tabs button[data-tab="lbl"]').click();
+  });
+
+
+  // ---------- impresión directa por Bluetooth (mini impresora térmica tipo "gatito", 58 mm) ----------
+  S.bt = {dev: null, ch: null, modo: null, busy: false};
+  const BT_SERV = [0xae30, 0x18f0, 0xff00, 0xfee7, 0xae3a, "49535343-fe7d-4ae5-8fa9-9fafd205e455", "e7810a71-73ae-499d-8c15-faa9aef0c3f2", "000018f0-0000-1000-8000-00805f9b34fb"];
+  const btEst = t => { $("#lbBtEst").textContent = t; };
+  const CRC8 = (() => { const t = new Uint8Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let j = 0; j < 8; j++) c = c & 0x80 ? ((c << 1) ^ 0x07) & 0xff : (c << 1) & 0xff; t[i] = c; } return d => { let c = 0; for (const b of d) c = t[(c ^ b) & 0xff]; return c; }; })();
+  const catCmd = (cmd, data) => Uint8Array.from([0x51, 0x78, cmd, 0x00, data.length & 0xff, data.length >> 8, ...data, CRC8(data), 0xff]);
+  const espera = ms => new Promise(r => setTimeout(r, ms));
+  async function btConectar() {
+    if (!navigator.bluetooth) throw new Error("Este navegador no tiene Bluetooth web. Usa Chrome en un celular Android.");
+    if (S.bt.dev?.gatt?.connected && S.bt.ch) return;
+    const dev = S.bt.dev || await navigator.bluetooth.requestDevice({acceptAllDevices: true, optionalServices: BT_SERV});
+    S.bt.dev = dev; btEst("Conectando con " + (dev.name || "la impresora") + "…");
+    const gatt = await dev.gatt.connect();
+    const servs = await gatt.getPrimaryServices();
+    let ch = null, modo = null;
+    for (const sv of servs) {
+      const u = sv.uuid.toLowerCase();
+      const chs = await sv.getCharacteristics();
+      if (u.startsWith("0000ae30")) { ch = chs.find(c => c.uuid.toLowerCase().startsWith("0000ae01")) || chs.find(c => c.properties.writeWithoutResponse); modo = "cat"; break; }
+      const w = chs.find(c => c.properties.writeWithoutResponse || c.properties.write);
+      if (w && !ch) { ch = w; modo = "escpos"; }
+    }
+    if (!ch) throw new Error("La impresora no tiene un canal de impresión conocido.");
+    S.bt.ch = ch; S.bt.modo = modo;
+    dev.addEventListener("gattserverdisconnected", () => { S.bt.ch = null; });
+  }
+  async function btEscribir(bytes, trozo) {
+    const ch = S.bt.ch, sinResp = ch.properties.writeWithoutResponse;
+    for (let i = 0; i < bytes.length; i += trozo) {
+      const parte = bytes.slice(i, i + trozo);
+      if (sinResp) await ch.writeValueWithoutResponse(parte); else await ch.writeValue(parte);
+      if (sinResp) await espera(S.bt.modo === "cat" ? 12 : 20);
+    }
+  }
+  // dibuja una etiqueta a 384 px de ancho (48 mm a 8 puntos por mm) y devuelve sus filas en blanco y negro
+  function btEtiqueta(p, altoMm) {
+    const W = 384, cv = document.createElement("canvas"); cv.width = W;
+    let c = cv.getContext("2d"); const cod = String(p.codigo || ""); let fs = 60; c.font = `bold ${fs}px "Courier New",monospace`;
+    while (c.measureText(cod).width > W - 28 && fs > 16) { fs -= 2; c.font = `bold ${fs}px "Courier New",monospace`; }
+    const H = Math.min(Math.round(altoMm * 8), fs + 118); cv.height = H; c = cv.getContext("2d");
+    c.fillStyle = "#fff"; c.fillRect(0, 0, W, H); c.fillStyle = "#000"; c.textBaseline = "top";
+    const y0 = 14; c.lineWidth = 3; c.strokeRect(8, y0 - 6, W - 16, fs + 12); c.fillText(cod, (W - c.measureText(cod).width) / 2, y0);
+    c.font = '20px Arial,sans-serif'; let nom = String(p.nombre || ""); while (c.measureText(nom).width > W - 20 && nom.length > 4) nom = nom.slice(0, -2) + "…";
+    c.fillText(nom, 10, y0 + fs + 16);
+    c.font = 'bold 40px Arial,sans-serif'; c.fillText(String(+p.precio) + " Bs", 10, y0 + fs + 44);
+    c.setLineDash([8, 8]); c.lineWidth = 2; c.beginPath(); c.moveTo(0, H - 2); c.lineTo(W, H - 2); c.stroke();
+    const px = c.getImageData(0, 0, W, H).data, filas = [];
+    for (let y = 0; y < H; y++) { const f = new Uint8Array(W / 8); for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; if (px[i] + px[i + 1] + px[i + 2] < 384) f[x >> 3] |= 1 << (x & 7); } filas.push(f); }
+    return filas;
+  }
+  const btMsb = f => f.map(b => { let r = 0; for (let k = 0; k < 8; k++) if (b & (1 << k)) r |= 0x80 >> k; return r; });
+  async function btImprimir(filas) {
+    if (S.bt.modo === "cat") {
+      const out = [catCmd(0xa3, [0]), catCmd(0xa4, [0x33]), catCmd(0xa6, [0xaa, 0x55, 0x17, 0x38, 0x44, 0x5f, 0x5f, 0x5f, 0x44, 0x38, 0x2c]), catCmd(0xaf, [0xe0, 0x2e]), catCmd(0xbe, [0x01]), catCmd(0xbd, [0x23])];
+      for (const f of filas) out.push(catCmd(0xa2, Array.from(f)));
+      out.push(catCmd(0xa1, [0x30, 0x00]), catCmd(0xa6, [0xaa, 0x55, 0x17, 0, 0, 0, 0, 0, 0, 0, 0x17]), catCmd(0xa3, [0]));
+      for (let i = 0; i < out.length; i++) { await btEscribir(out[i], 200); if (i % 20 === 19) btEst(`Imprimiendo… ${Math.round(i / out.length * 100)}%`); }
+    } else {
+      const W = 48, H = filas.length, cab = [0x1b, 0x40, 0x1d, 0x76, 0x30, 0x00, W & 0xff, W >> 8, H & 0xff, H >> 8];
+      const datos = new Uint8Array(cab.length + W * H + 3); datos.set(cab, 0);
+      filas.forEach((f, y) => datos.set(btMsb(f), cab.length + y * W)); datos.set([0x1b, 0x64, 0x03], cab.length + W * H);
+      await btEscribir(datos, 128);
+    }
+  }
+  $("#lbBt").addEventListener("click", async () => {
+    if (S.bt.busy) return;
+    const tot = Object.entries(S.lb.q).filter(([id, n]) => n > 0 && S.productos[id]);
+    if (!tot.length) return toast("Elige al menos una etiqueta.");
+    S.bt.busy = true; $("#lbBt").disabled = true;
+    try {
+      await btConectar(); const t = lbTam(); let n = 0, total = tot.reduce((a, [, k]) => a + k, 0);
+      for (const [id, k] of tot) { const filas = btEtiqueta(S.productos[id], t.h); for (let i = 0; i < k; i++) { n++; btEst(`Imprimiendo etiqueta ${n} de ${total}…`); await btImprimir(filas); await espera(300); } }
+      btEst(`✓ Listo: ${total} etiquetas impresas (${S.bt.dev?.name || "impresora"}).`); toast("Etiquetas impresas");
+    } catch (er) {
+      if (er?.name === "NotFoundError") btEst("No elegiste ninguna impresora.");
+      else { btEst("No se pudo imprimir: " + (er.message || er)); S.bt.ch = null; }
+    } finally { S.bt.busy = false; $("#lbBt").disabled = false; }
   });
 
   // ---------- leer el código de la etiqueta con la cámara (OCR de letras) ----------

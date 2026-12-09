@@ -1834,10 +1834,11 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
   // dibuja una etiqueta a 384 px de ancho (48 mm a 8 puntos por mm) y devuelve sus filas en blanco y negro
   function btEtiqueta(p, altoMm) {
     const W = 384, cv = document.createElement("canvas"); cv.width = W;
-    let c = cv.getContext("2d"); const cod = String(p.codigo || ""); let fs = 60; c.font = `bold ${fs}px "Courier New",monospace`;
-    while (c.measureText(cod).width > W - 28 && fs > 16) { fs -= 2; c.font = `bold ${fs}px "Courier New",monospace`; }
+    let c = cv.getContext("2d"); const cod = String(p.codigo || ""); let fs = 64; c.font = `bold ${fs}px monospace`;
+    while (c.measureText(cod).width > W - 28 && fs > 16) { fs -= 2; c.font = `bold ${fs}px monospace`; }
     const H = Math.min(Math.round(altoMm * 8), fs + 118); cv.height = H; c = cv.getContext("2d");
     c.fillStyle = "#fff"; c.fillRect(0, 0, W, H); c.fillStyle = "#000"; c.textBaseline = "top";
+    c.font = `bold ${fs}px monospace`;
     const y0 = 14; c.lineWidth = 3; c.strokeRect(8, y0 - 6, W - 16, fs + 12); c.fillText(cod, (W - c.measureText(cod).width) / 2, y0);
     c.font = '20px Arial,sans-serif'; let nom = String(p.nombre || ""); while (c.measureText(nom).width > W - 20 && nom.length > 4) nom = nom.slice(0, -2) + "…";
     c.fillText(nom, 10, y0 + fs + 16);

@@ -324,6 +324,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
           <button class="b sm soc" id="ciHoy" type="button">Hoy</button>
           <div class="seg" id="ciTurno" role="group" aria-label="Turno"><button type="button" data-citurno="manana">☀️ Mañana</button><button type="button" data-citurno="tarde">🌤️ Tarde</button><button type="button" data-citurno="noche">🌙 Noche</button><button type="button" data-citurno="dia">Día completo</button></div>
           <button class="b sm" id="ciPrint" type="button">🖨️ Imprimir / PDF</button>
+          <button class="b sm" id="ciTicket" type="button">🧾 Imprimir en mini impresora</button>
         </div>
       </div>
       <div id="ciRes"></div>
@@ -1297,6 +1298,12 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       (!vs.length ? `<div class="empty" style="margin-top:12px">${T === "dia" ? "No hay ventas registradas este día." : "No hay ventas en este turno."}</div>` : "") +
       `<div class="cifirmas"><div style="border-top:1px solid #000;padding-top:6px;text-align:center">Entregado por: ${esc(f.porNom || "")}</div><div style="border-top:1px solid #000;padding-top:6px;text-align:center">Recibido por:</div></div>`;
     S.ciTot = {efectivo: tEf, qr: tQr, tarjeta: tTj, total: tot, n: ok.length};
+    const turnoRes = t => { const a = todasDia.filter(v => !v.anulada && turnoDe(v.fecha) === t); return {n: TURNOS[t].n, ventas: a.length, ef: a.filter(v => (v.metodo || "efectivo") === "efectivo").reduce((x, v) => x + +v.total, 0), qr: a.filter(v => v.metodo === "qr").reduce((x, v) => x + +v.total, 0), tot: a.reduce((x, v) => x + +v.total, 0)}; };
+    S.ciRep = {dia, turno: T, titulo: T === "dia" ? "DÍA COMPLETO" : "TURNO " + TURNOS[T].n.toUpperCase(), fecha: fd.toLocaleDateString("es-BO", {weekday: "long", day: "numeric", month: "long", year: "numeric"}),
+      tEf, tQr, tTj, tot, nEf: ef.length, nQr: qr.length, nTj: tj.length, n: ok.length, uds, anuladas: an.length,
+      fondo: f.fondo === "" ? null : +f.fondo, contado: f.contado === "" ? null : +f.contado, esperado, difEf, qrBanco: f.qrBanco === "" ? null : +f.qrBanco, difQr, porNom: f.porNom, obs: f.obs, guardado: saved ? saved.at : null,
+      marcas: pmRows.map(([k, x]) => ({nombre: S.marcas[k]?.nombre || k, n: x.n, ef: x.ef, qr: x.qr, tj: x.tj, tot: x.ef + x.qr + x.tj})),
+      turnos: T === "dia" ? ["manana", "tarde", "noche"].map(turnoRes) : null};
     if (foco && foco.startsWith("ci") && $("#" + foco) && $("#" + foco).closest("#ciRes")) { const el = $("#" + foco); el.focus(); try { if (caret != null) el.setSelectionRange(caret, caret); } catch {} }
   }
   $("#ciTurno").addEventListener("click", e => { const b = e.target.closest("[data-citurno]"); if (!b) return; S.ciTurno = b.dataset.citurno; S.ciForm = null; renderCierre(); });
@@ -1885,49 +1892,82 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
   });
 
   // ---------- recibo de compra en la mini impresora (no es factura) ----------
-  function btRecibo(r) {
-    const W = 384, cv = document.createElement("canvas"); cv.width = W; cv.height = 4000;
+  // lienzo de ticket de 384 px (48 mm): dibuja con las ayudas y devuelve las filas en blanco y negro
+  function btTicket(dibujar) {
+    const W = 384, M = 8, cv = document.createElement("canvas"); cv.width = W; cv.height = 8000;
     const c = cv.getContext("2d", {willReadFrequently: true}); c.fillStyle = "#fff"; c.fillRect(0, 0, W, cv.height); c.fillStyle = "#000"; c.textBaseline = "top";
-    let y = 10; const M = 8, F = (px, b) => { c.font = `${b ? "bold " : ""}${px}px Arial,sans-serif`; };
-    const centro = (t, px, b) => { F(px, b); c.fillText(t, (W - c.measureText(t).width) / 2, y); y += px + 6; };
-    const lados = (a, b, px, bold) => { F(px, bold); c.fillText(a, M, y); c.fillText(b, W - M - c.measureText(b).width, y); y += px + 6; };
-    const partir = (t, px, b, ancho) => { F(px, b); const out = []; let l = ""; for (const w of String(t).split(/\s+/)) { const k = l ? l + " " + w : w; if (c.measureText(k).width > ancho && l) { out.push(l); l = w; } else l = k; } if (l) out.push(l); return out; };
-    const raya = () => { c.setLineDash([6, 6]); c.lineWidth = 2; c.beginPath(); c.moveTo(0, y + 4); c.lineTo(W, y + 4); c.stroke(); c.setLineDash([]); y += 14; };
-    const m = n => bs(n);
-    centro("EL PARRALITO", 44, true);
-    centro("Tienda colaborativa de emprendedores", 18);
-    centro("15 de Abril esq. O'Connor · Tarija", 18);
-    centro("WhatsApp 62792888", 18);
-    raya();
-    lados("Fecha: " + fechaCorta(r.fecha), hora(r.fecha), 20);
-    raya();
-    let lista = 0;
-    for (const l of r.items) {
-      lista += l.cant * l.lista;
-      for (const t of partir(l.nombre, 22, true, W - 2 * M).slice(0, 2)) { F(22, true); c.fillText(t, M, y); y += 27; }
-      lados(`  ${l.cant} x ${m(l.precio)}`, m(l.cant * l.precio), 22);
-      y += 4;
-    }
-    raya();
-    if (lista - r.total > 0.009) { lados("Subtotal", m(lista), 22); lados("Descuento", "-" + m(lista - r.total), 22); }
-    lados("TOTAL", m(r.total), 36, true);
-    const pago = r.metodo === "dividido" ? `Efectivo ${m(r.ef)} + QR ${m(r.total - r.ef)}` : ({efectivo: "Efectivo", qr: "QR", tarjeta: "Tarjeta"}[r.metodo] || r.metodo);
-    lados("Pago:", pago, 20);
-    raya();
-    for (const t of partir("¡Gracias por apoyar a los emprendedores de Tarija!", 22, true, W - 2 * M)) centro(t, 22, true);
-    centro("Comprobante de compra · no válido como factura", 16);
-    y += 40;
-    const H = Math.min(y, cv.height), px = c.getImageData(0, 0, W, H).data, filas = [];
+    const k = {y: 10, W, M, c};
+    const F = (px, b) => { c.font = `${b ? "bold " : ""}${px}px Arial,sans-serif`; };
+    k.partir = (t, px, b, ancho = W - 2 * M) => { F(px, b); const out = []; let l = ""; for (const w of String(t).split(/\s+/)) { const q = l ? l + " " + w : w; if (c.measureText(q).width > ancho && l) { out.push(l); l = w; } else l = q; } if (l) out.push(l); return out; };
+    k.centro = (t, px, b) => { for (const l of k.partir(t, px, b)) { F(px, b); c.fillText(l, (W - c.measureText(l).width) / 2, k.y); k.y += px + 6; } };
+    k.texto = (t, px, b) => { for (const l of k.partir(t, px, b)) { F(px, b); c.fillText(l, M, k.y); k.y += px + 6; } };
+    k.lados = (a, b2, px, bold) => { F(px, bold); const wb = c.measureText(b2).width; const ls = k.partir(a, px, bold, W - 2 * M - wb - 10); ls.forEach((l, i) => { F(px, bold); c.fillText(l, M, k.y); if (i === ls.length - 1) c.fillText(b2, W - M - wb, k.y); k.y += px + 6; }); };
+    k.raya = () => { c.setLineDash([6, 6]); c.lineWidth = 2; c.beginPath(); c.moveTo(0, k.y + 4); c.lineTo(W, k.y + 4); c.stroke(); c.setLineDash([]); k.y += 14; };
+    k.linea = () => { c.lineWidth = 2; c.beginPath(); c.moveTo(M, k.y + 4); c.lineTo(W - M, k.y + 4); c.stroke(); k.y += 12; };
+    k.titulo = t => { const h = 40; c.fillRect(0, k.y, W, h); c.fillStyle = "#fff"; F(26, true); c.fillText(t, (W - c.measureText(t).width) / 2, k.y + 7); c.fillStyle = "#000"; k.y += h + 8; };
+    k.esp = n => { k.y += n; };
+    dibujar(k);
+    const H = Math.min(k.y + 40, cv.height), px = c.getImageData(0, 0, W, H).data, filas = [];
     for (let yy = 0; yy < H; yy++) { const f = new Uint8Array(W / 8); for (let x = 0; x < W; x++) { const i = (yy * W + x) * 4; if (px[i] + px[i + 1] + px[i + 2] < 384) f[x >> 3] |= 1 << (x & 7); } filas.push(f); }
     return filas;
   }
+  const btCabecera = k => { k.centro("EL PARRALITO", 44, true); k.centro("Tienda colaborativa de emprendedores", 18); k.centro("15 de Abril esq. O'Connor · Tarija", 18); k.centro("WhatsApp 62792888", 18); k.raya(); };
+  function btRecibo(r) {
+    return btTicket(k => {
+      btCabecera(k);
+      k.lados("Fecha: " + fechaCorta(r.fecha), hora(r.fecha), 20); k.raya();
+      let lista = 0;
+      for (const l of r.items) { lista += l.cant * l.lista; k.partir(l.nombre, 22, true).slice(0, 2).forEach(t => k.texto(t, 22, true)); k.lados(`  ${l.cant} x ${bs(l.precio)}`, bs(l.cant * l.precio), 22); k.esp(4); }
+      k.raya();
+      if (lista - r.total > 0.009) { k.lados("Subtotal", bs(lista), 22); k.lados("Descuento", "-" + bs(lista - r.total), 22); }
+      k.lados("TOTAL", bs(r.total), 36, true);
+      k.lados("Pago:", r.metodo === "dividido" ? `Efectivo ${bs(r.ef)} + QR ${bs(r.total - r.ef)}` : ({efectivo: "Efectivo", qr: "QR", tarjeta: "Tarjeta"}[r.metodo] || r.metodo), 20);
+      k.raya();
+      k.centro("¡Gracias por apoyar a los emprendedores de Tarija!", 22, true);
+      k.centro("Comprobante de compra · no válido como factura", 16);
+    });
+  }
+  function btCierre(r) {
+    const dif = d => d === null || d === undefined ? "sin contar" : Math.abs(d) < 0.005 ? "Cuadra" : (d > 0 ? "Sobra " : "Falta ") + bs(Math.abs(d));
+    return btTicket(k => {
+      btCabecera(k);
+      k.titulo("CIERRE DE CAJA");
+      k.centro(r.titulo, 24, true); k.centro(r.fecha, 20);
+      k.centro("Impreso: " + fechaCorta(new Date().toISOString()) + " " + hora(new Date().toISOString()), 16);
+      k.raya();
+      k.lados(`Efectivo (${r.nEf})`, bs(r.tEf), 24); k.lados(`QR (${r.nQr})`, bs(r.tQr), 24); if (r.nTj) k.lados(`Tarjeta (${r.nTj})`, bs(r.tTj), 24);
+      k.linea(); k.lados("TOTAL VENDIDO", bs(r.tot), 26, true);
+      k.texto(`${r.n} ventas · ${r.uds} unidades${r.anuladas ? " · " + r.anuladas + " anuladas" : ""}`, 18);
+      if (r.turnos) { k.raya(); k.texto("POR TURNO", 20, true); r.turnos.forEach(t => { k.lados(`${t.n} (${t.ventas})`, bs(t.tot), 20, true); k.lados("   Efectivo / QR", bs(t.ef) + " / " + bs(t.qr), 18); }); }
+      k.raya(); k.texto("ARQUEO", 20, true);
+      k.lados("Fondo de cambio", r.fondo === null ? "—" : bs(r.fondo), 20);
+      k.lados("+ Ventas en efectivo", bs(r.tEf), 20);
+      k.lados("= Debe haber en caja", bs(r.esperado), 20, true);
+      k.lados("Efectivo contado", r.contado === null ? "—" : bs(r.contado), 20);
+      k.lados("Diferencia efectivo", dif(r.difEf), 20, true);
+      k.lados("Efectivo a entregar", bs(r.contado === null ? r.tEf : r.contado - (r.fondo || 0)), 22, true);
+      k.lados("QR según sistema", bs(r.tQr), 20);
+      k.lados("QR según banco", r.qrBanco === null ? "—" : bs(r.qrBanco), 20);
+      k.lados("Diferencia QR", dif(r.difQr), 20, true);
+      if (r.marcas.length) { k.raya(); k.texto("POR EMPRENDIMIENTO", 20, true); r.marcas.forEach(m => k.lados(`${m.nombre} (${m.n})`, bs(m.tot), 18)); }
+      if (r.obs) { k.raya(); k.texto("Observaciones:", 18, true); k.texto(r.obs, 18); }
+      k.raya();
+      k.texto("Cerrado por: " + (r.porNom || "________________"), 20);
+      if (!r.guardado) k.texto("(cierre todavía no guardado en el sistema)", 16);
+      k.esp(50); k.linea(); k.centro("Entregado por", 18); k.esp(50); k.linea(); k.centro("Recibido por", 18);
+    });
+  }
+  async function btImprimirTicket(filas, btn, que) {
+    if (S.bt.busy) return toast("La impresora está ocupada, espera un momento.");
+    S.bt.busy = true; if (btn) btn.disabled = true;
+    try { await btConectar(); toast("Imprimiendo " + que + "…"); await btImprimir(filas); toast("✓ " + que[0].toUpperCase() + que.slice(1) + " impreso"); }
+    catch (er) { if (er?.name === "NotFoundError") toast("No elegiste ninguna impresora."); else { S.bt.ch = null; toast("No se pudo imprimir: " + (er.message || er)); } }
+    finally { S.bt.busy = false; if (btn) btn.disabled = false; }
+  }
+  $("#ciTicket").addEventListener("click", () => { if (!S.ciRep) return toast("Abre primero el cierre del día o turno."); btImprimirTicket(btCierre(S.ciRep), $("#ciTicket"), "cierre de caja"); });
   async function imprimirRecibo() {
     if (!S.recibo) return toast("Todavía no hay una venta para imprimir.");
-    if (S.bt.busy) return toast("La impresora está ocupada, espera un momento.");
-    S.bt.busy = true; $("#reciboBtn").disabled = true;
-    try { await btConectar(); toast("Imprimiendo recibo…"); await btImprimir(btRecibo(S.recibo)); toast("✓ Recibo impreso"); }
-    catch (er) { if (er?.name === "NotFoundError") toast("No elegiste ninguna impresora."); else { S.bt.ch = null; toast("No se pudo imprimir el recibo: " + (er.message || er)); } }
-    finally { S.bt.busy = false; $("#reciboBtn").disabled = false; }
+    await btImprimirTicket(btRecibo(S.recibo), $("#reciboBtn"), "recibo");
   }
   $("#reciboBtn").addEventListener("click", imprimirRecibo);
   try { $("#reciboAuto").checked = localStorage.getItem("parralito.reciboAuto") === "1"; } catch {}

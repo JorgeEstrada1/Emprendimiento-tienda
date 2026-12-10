@@ -1946,7 +1946,6 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       k.lados("QR según sistema", bs(r.tQr), 20);
       k.lados("QR según banco", r.qrBanco === null ? "—" : bs(r.qrBanco), 20);
       k.lados("Diferencia QR", dif(r.difQr), 20, true);
-      if (r.marcas.length) { k.raya(); k.texto("POR EMPRENDIMIENTO", 20, true); r.marcas.forEach(m => k.lados(`${m.nombre} (${m.n})`, bs(m.tot), 18)); }
       if (r.obs) { k.raya(); k.texto("Observaciones:", 18, true); k.texto(r.obs, 18); }
       k.raya();
       k.texto("Cerrado por: " + (r.porNom || "________________"), 20);

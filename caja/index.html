@@ -253,6 +253,7 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
 <main class="wrap">
   
   <!-- CAJA -->
+  <div id="asisBar" class="emponly" hidden style="margin-top:14px;color:var(--ink)"></div>
   <section data-view="caja">
     <div class="grid">
       <div class="panel">
@@ -380,6 +381,10 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
       <div id="rpLista" style="margin-top:12px"><p class="small muted">Cargando…</p></div>
     </div>
     <div class="panel soc" style="margin-top:18px">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><h2 style="margin:0">Entradas y descuentos por atraso</h2><div class="small muted">Turnos: mañana 9:00 y tarde 16:00. Tolerancia 5 min; después, 5 Bs por cada 5 min de atraso (o fracción). La hora la pone el servidor, no el celular. Si un atraso fue justificado, quítale el descuento.</div></div><button class="b sm" type="button" id="asRef">Actualizar</button></div>
+      <div id="asRes" style="margin-top:10px"><p class="small muted">Cargando…</p></div>
+    </div>
+    <div class="panel soc" style="margin-top:14px">
       <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><h2 style="margin:0">¿Cumplió el personal? (últimos 7 días)</h2><div class="small muted">Por turno: si se hizo el conteo rápido y cuántas de sus 5 repisas revisó cada persona que trabajó (se cuenta como que trabajó si vendió o pidió sus repisas en ese turno).</div></div><button class="b sm" type="button" id="rpRef">Actualizar</button></div>
       <div id="rpCump" style="margin-top:10px"><p class="small muted">Cargando…</p></div>
     </div>
@@ -2083,6 +2088,7 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
   const aiCopiar = d => { const b = document.createElement("button"); b.type = "button"; b.className = "b sm cp"; b.textContent = "📋 Copiar"; b.addEventListener("click", async () => { const t = d.dataset.txt; try { await navigator.clipboard.writeText(t); b.textContent = "✔ Copiado"; } catch { const r = document.createRange(); r.selectNodeContents(d); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); b.textContent = "Selecciona y copia"; } setTimeout(() => b.textContent = "📋 Copiar", 2000); }); d.appendChild(document.createElement("br")); d.appendChild(b); };
   async function aiPendientes() {
     const t = turnoDe(new Date().toISOString()), out = [];
+    if (S.rol === "empleado" && !S.as.mia) out.push("marcar tu entrada (arriba, botón «Marcar entrada»)");
     try { const c = chk(await sb.from("conteos_turno").select("id").eq("dia", HOY()).eq("turno", t)); if (!c.length) out.push("el conteo rápido"); } catch {}
     try { const r = chk(await sb.from("revision_repisas").select("estado").eq("dia", HOY()).eq("turno", t).eq("por", S.uid)); const f = r.filter(x => x.estado === "pendiente").length; if (!r.length) out.push("revisar tus 5 repisas"); else if (f) out.push(`revisar ${f} de tus repisas`); } catch {}
     return out;
@@ -2581,6 +2587,54 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
     finally { S.cj.busy = false; await loadCanjes().catch(() => {}); if (conStock) refresh("productos"); pintarCanje(); }
   });
 
+  // ---------- marcar entrada (personal) y descuentos por atraso (socios) ----------
+  S.as = {mia: null, t: 0, rows: null, busy: false};
+  const asTurnoAhora = () => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {timeZone: "America/La_Paz", hour: "2-digit", minute: "2-digit", hourCycle: "h23"}).formatToParts(new Date()).map(x => [x.type, x.value])); return (+p.hour * 60 + +p.minute) < 12 * 60 + 30 ? "manana" : "tarde"; };
+  async function asMia(force) {
+    if (S.rol !== "empleado") return;
+    const t = asTurnoAhora();
+    if (!force && S.as.t && Date.now() - S.as.t < 60000 && S.as.turno === t) return pintaAsBar();
+    try { const d = chk(await sb.from("asistencia").select("*").eq("dia", HOY()).eq("turno", t).eq("por", S.uid)); S.as.mia = d[0] || null; S.as.turno = t; S.as.t = Date.now(); } catch { return; }
+    pintaAsBar();
+  }
+  function pintaAsBar() {
+    const bar = $("#asisBar"); if (S.rol !== "empleado") { bar.hidden = true; return; }
+    const m = S.as.mia, tn = TURNOS[S.as.turno || asTurnoAhora()].n.toLowerCase();
+    bar.hidden = false;
+    bar.innerHTML = m
+      ? `<div class="panel" style="padding:10px 14px;display:flex;flex-direction:row;gap:8px;align-items:center;flex-wrap:wrap"><span class="chip ${m.minutos_tarde > 5 ? "bad" : "ok"}">🕘 Entrada turno ${esc(tn)}: ${hora(m.hora)}</span>${+m.descuento > 0 ? `<span class="small">${m.minutos_tarde} min tarde · descuento ${bs(m.descuento)}${m.justificado ? " (justificado: no se descuenta)" : ""}</span>` : `<span class="small muted">A tiempo ✔</span>`}</div>`
+      : `<div class="panel" style="padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:2px solid var(--warn);flex-direction:row"><b style="flex:1 1 auto">🕘 Marca tu entrada del turno ${esc(tn)}</b><button class="b pri" type="button" id="asMarcar">Marcar entrada ahora</button></div>`;
+  }
+  $("#asisBar").addEventListener("click", async e => {
+    if (!e.target.closest("#asMarcar") || S.as.busy) return;
+    S.as.busy = true; e.target.disabled = true;
+    try { const r = chk(await sb.rpc("marcar_entrada")); S.as.mia = r; S.as.turno = r.turno; S.as.t = Date.now(); toast(+r.descuento > 0 ? `Entrada ${hora(r.hora)}: ${r.minutos_tarde} min tarde (descuento ${bs(r.descuento)})` : `Entrada marcada ${hora(r.hora)} ✔`); pintaAsBar(); }
+    catch (er) { e.target.disabled = false; fail(er); } finally { S.as.busy = false; }
+  });
+  const perInicio = () => { const d = HOY(), [y, mo, da] = d.split("-").map(Number); const dt = da >= 29 ? new Date(Date.UTC(y, mo - 1, 29)) : new Date(Date.UTC(y, mo - 2, 29)); return dt.toISOString().slice(0, 10); };
+  async function asCargar(force) {
+    if (S.rol === "empleado") return;
+    if (!force && S.as.rows && Date.now() - (S.as.rt || 0) < 30000) return pintaAs();
+    const desde = new Date(Math.min(Date.parse(perInicio()), Date.now() - 31 * 864e5)).toISOString().slice(0, 10);
+    try { S.as.rows = chk(await sb.from("asistencia").select("*").gte("dia", desde).order("hora", {ascending: false})) || []; S.as.rt = Date.now(); } catch (er) { $("#asRes").innerHTML = `<p class="small" style="color:var(--bad)">${esc(er.message || er)}</p>`; return; }
+    pintaAs();
+  }
+  function pintaAs() {
+    const R = S.as.rows || [], ini = perInicio();
+    const tot = {}; R.filter(r => r.dia >= ini).forEach(r => { const k = r.por; (tot[k] ||= {nom: r.por_nombre || "Sin nombre", n: 0, tarde: 0, desc: 0}); tot[k].n++; if (r.minutos_tarde > 5) tot[k].tarde++; if (!r.justificado) tot[k].desc += +r.descuento; });
+    const fd = dia => dia.split("-").reverse().slice(0, 2).join("/");
+    $("#asRes").innerHTML = (Object.keys(tot).length ? `<p class="small" style="margin:0 0 6px"><b>Este periodo (desde el ${fd(ini)}):</b></p><div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">${Object.values(tot).map(t => `<span class="chip ${t.desc ? "bad" : "ok"}">${esc(t.nom.split(" ")[0])}: ${t.n} entradas · ${t.tarde} tarde · descontar ${bs(t.desc)}</span>`).join("")}</div>` : "") +
+      (R.length ? `<div class="tbl"><table><thead><tr><th>Día</th><th>Persona</th><th>Entrada</th><th class="r">Descuento</th><th></th></tr></thead><tbody>${R.slice(0, 80).map(r => `<tr><td class="small"><b>${fd(r.dia)}</b> ${esc(TURNOS[r.turno]?.n || r.turno)}</td><td>${esc((r.por_nombre || "Sin nombre").split(" ")[0])}</td><td class="num">${hora(r.hora)} <span class="small muted">(${String(r.inicio).slice(0, 5)})</span>${r.minutos_tarde > 0 ? ` <span class="small ${r.minutos_tarde > 5 ? "" : "muted"}" style="${r.minutos_tarde > 5 ? "color:var(--bad)" : ""}">+${r.minutos_tarde} min</span>` : ""}</td><td class="r num">${+r.descuento > 0 ? (r.justificado ? `<s>${bs(r.descuento)}</s> <span class="chip ok">Justificado</span>` : bs(r.descuento)) : "—"}${r.nota ? `<div class="small muted">${esc(r.nota)}</div>` : ""}</td><td class="r">${+r.descuento > 0 ? `<button class="b sm" type="button" data-asjus="${esc(r.id)}" data-v="${r.justificado ? 0 : 1}">${r.justificado ? "Volver a descontar" : "Justificar"}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<p class="small muted">Todavía nadie marcó entrada.</p>`);
+  }
+  $("#asRes").addEventListener("click", async e => {
+    const b = e.target.closest("[data-asjus]"); if (!b) return;
+    const v = b.dataset.v === "1"; let nota = null;
+    if (v) { const row = b.closest("tr"); if (!row.querySelector(".asNota")) { b.insertAdjacentHTML("beforebegin", `<input class="asNota" placeholder="Motivo (opcional)" style="max-width:150px;margin-right:4px">`); b.textContent = "Confirmar"; return; } nota = row.querySelector(".asNota").value.trim() || null; }
+    b.disabled = true;
+    try { chk(await sb.rpc("justificar_tardanza", {p_id: b.dataset.asjus, p_justificado: v, p_nota: nota})); await asCargar(true); toast(v ? "Atraso justificado: no se descuenta" : "Descuento restablecido"); } catch (er) { b.disabled = false; fail(er); }
+  });
+  $("#asRef").addEventListener("click", () => asCargar(true));
+
   // ---------- revisión de 5 repisas por turno ----------
   S.rp = {rows: null, t: 0, turno: null, cump: null, nota: {}};
   async function rpCargar(force) {
@@ -2736,7 +2790,7 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
     if (!$("#cnAddRes").contains(document.activeElement)) pintaCnSel();
     pintaCnEstado(); cnLoadLog();
     if (S.cn.log) pintaCnLog();
-    if (S.rol === "empleado") rpCargar(); else rpCump();
+    if (S.rol === "empleado") rpCargar(); else { rpCump(); asCargar(); }
   }
   async function cnGuardarLista(ids) {
     const val = JSON.stringify([...new Set(ids)]);
@@ -2802,7 +2856,7 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
 
   function render() {
     if ($("#appView").hidden) return;
-    if (!S.cnAuto) { S.cnAuto = true; cnLoadLog().catch(() => {}); if (S.rol === "empleado") rpCargar().catch(() => {}); setInterval(() => { if (!document.hidden) { cnLoadLog(true).catch(() => {}); if (S.rol === "empleado") rpCargar(true).catch(() => {}); else if (S.tab === "cnt") rpCump(true).catch(() => {}); } }, 300000); }
+    if (!S.cnAuto) { S.cnAuto = true; cnLoadLog().catch(() => {}); if (S.rol === "empleado") { rpCargar().catch(() => {}); asMia().catch(() => {}); } setInterval(() => { if (!document.hidden) { cnLoadLog(true).catch(() => {}); if (S.rol === "empleado") { rpCargar(true).catch(() => {}); asMia(true).catch(() => {}); } else if (S.tab === "cnt") { rpCump(true).catch(() => {}); asCargar(true).catch(() => {}); } } }, 300000); }
     renderTop();
     if (S.tab === "caja") renderCaja();
     if (S.tab === "cierre") renderCierre();

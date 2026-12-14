@@ -150,7 +150,7 @@ textarea.rep{min-height:220px;font-family:var(--f-num);font-size:.82rem}
 .confirm{display:inline-flex;gap:6px;align-items:center}
 details summary{cursor:pointer;font-weight:700}
 @media (prefers-reduced-motion:no-preference){.prod,button.b{transition:border-color .15s,background .15s}}
-body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!important}body.emp #stockList input{pointer-events:none;border-color:transparent;background:transparent}
+body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!important}body.emp [data-cimet]{display:none!important}body.emp #stockList input{pointer-events:none;border-color:transparent;background:transparent}
 
 #aiBtn{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:40;border-radius:999px;padding:12px 16px;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 #aiBox{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:41;width:min(380px,calc(100vw - 24px));height:min(520px,calc(100vh - 120px));display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 30px rgba(0,0,0,.3)}
@@ -375,15 +375,15 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
   </section>
 
   <section data-view="cnt" hidden>
-    <div class="panel" style="margin-top:18px">
+    <div class="panel emponly" style="margin-top:18px">
       <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><h2 style="margin:0">Mis 5 repisas del turno</h2><div class="small muted">Cada persona revisa sí o sí 5 repisas en su turno: que estén los productos, con etiqueta, ordenados y sin nada roto. Se eligen al azar empezando por las que hace más tiempo no se revisan.</div></div><span id="rpEstado"></span></div>
       <div id="rpLista" style="margin-top:12px"><p class="small muted">Cargando…</p></div>
     </div>
-    <div class="panel soc" style="margin-top:14px">
-      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Cumplimiento de repisas (7 días)</h2><button class="b sm" type="button" id="rpRef">Actualizar</button></div>
+    <div class="panel soc" style="margin-top:18px">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><h2 style="margin:0">¿Cumplió el personal? (últimos 7 días)</h2><div class="small muted">Por turno: si se hizo el conteo rápido y cuántas de sus 5 repisas revisó cada persona que trabajó (se cuenta como que trabajó si vendió o pidió sus repisas en ese turno).</div></div><button class="b sm" type="button" id="rpRef">Actualizar</button></div>
       <div id="rpCump" style="margin-top:10px"><p class="small muted">Cargando…</p></div>
     </div>
-    <div class="panel" style="margin-top:14px">
+    <div class="panel emponly" style="margin-top:14px">
       <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><h2 style="margin:0">Conteo rápido del turno</h2><div class="small muted">Al empezar o cambiar de turno, cuenta en la repisa los productos de esta lista y anota cuántos hay. Si falta algo, lo sabemos el mismo día.</div></div><span id="cnTurno" class="row" style="gap:6px"></span></div>
       <div id="cnEstado" style="margin-top:10px"></div>
       <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
@@ -2090,7 +2090,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
   $("#aiBtn").addEventListener("click", async () => {
     const o = $("#aiBox").hidden; $("#aiBox").hidden = !o; $("#aiBtn").setAttribute("aria-expanded", o); if (!o) return;
     $("#aiQ").focus();
-    if (!S.ai.saludo) { S.ai.saludo = true; const p = await aiPendientes(); if (p.length) aiAdd("a", `⏰ En este turno (${TURNOS[turnoDe(new Date().toISOString())].n.toLowerCase()}) te falta: ${p.join(" y ")}. Está en la pestaña Conteo ⏱.`); }
+    if (!S.ai.saludo && S.rol === "empleado") { S.ai.saludo = true; const p = await aiPendientes(); if (p.length) aiAdd("a", `⏰ En este turno (${TURNOS[turnoDe(new Date().toISOString())].n.toLowerCase()}) te falta: ${p.join(" y ")}. Está en la pestaña Conteo ⏱.`); }
   });
   $("#aiCerrar").addEventListener("click", () => { $("#aiBox").hidden = true; $("#aiBtn").setAttribute("aria-expanded", false); });
   $("#aiNuevo").addEventListener("click", () => { S.ai.msgs = []; S.ai.fotos = []; S.ai.acc = {}; pintaAiFotos(); $$("#aiLog > *").forEach((x, i) => i && x.remove()); });
@@ -2591,7 +2591,6 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     try { S.rp.rows = chk(await sb.rpc("repisas_turno", {p_turno: t, p_nombre: nom || null})) || []; S.rp.turno = t; S.rp.t = Date.now(); S.rp.loading = false; }
     catch (er) { S.rp.loading = false; $("#rpLista").innerHTML = `<p class="small" style="color:var(--bad)">No se pudo cargar: ${esc(er.message || er)}</p>`; return; }
     pintaRp(); cnBadge();
-    if (S.rol !== "empleado") rpCump();
   }
   function pintaRp() {
     const R = S.rp.rows || [], hechas = R.filter(r => r.estado !== "pendiente").length;
@@ -2607,13 +2606,45 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       </div>`;
     }).join("");
   }
-  async function rpCump() {
-    const desde = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
-    try { S.rp.cump = chk(await sb.from("revision_repisas").select("dia,turno,por,por_nombre,repisa,marca,estado,nota,revisada").gte("dia", desde).order("dia", {ascending: false})) || []; } catch (er) { $("#rpCump").innerHTML = `<p class="small" style="color:var(--bad)">${esc(er.message || er)}</p>`; return; }
-    const g = {}; S.rp.cump.forEach(r => { const k = r.dia + "|" + r.turno + "|" + r.por; (g[k] ||= {dia: r.dia, turno: r.turno, nom: r.por_nombre, rows: []}).rows.push(r); if (r.por_nombre) g[k].nom = r.por_nombre; });
-    const L = Object.values(g).sort((a, b) => b.dia.localeCompare(a.dia) || b.turno.localeCompare(a.turno));
-    $("#rpCump").innerHTML = L.length ? `<div class="tbl"><table><tbody>${L.map(x => { const h = x.rows.filter(r => r.estado !== "pendiente").length, pr = x.rows.filter(r => r.estado === "problema");
-      return `<tr><td class="small num">${x.dia.split("-").reverse().slice(0, 2).join("/")}</td><td>${esc(TURNOS[x.turno]?.n || x.turno)} · ${esc(x.nom || "Sin nombre")}</td><td class="r"><span class="chip ${h === x.rows.length ? "ok" : "bad"}">${h}/${x.rows.length}</span></td><td class="small">${pr.map(r => `⚠ ${esc(r.repisa)}: ${esc(r.nota || "")}`).join("<br>")}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="small muted">Todavía no hay revisiones.</p>`;
+  async function rpCump(force) {
+    if (!force && S.rp.cump && Date.now() - (S.rp.ct || 0) < 30000) return pintaCump();
+    const desde = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+    try {
+      const [r, so] = await Promise.all([sb.from("revision_repisas").select("dia,turno,por,por_nombre,repisa,marca,estado,nota,revisada").gte("dia", desde), sb.from("socios").select("user_id,nombre,rol")]);
+      S.rp.cump = chk(r) || []; S.rp.equipo = Object.fromEntries((chk(so) || []).map(x => [x.user_id, x])); S.rp.ct = Date.now();
+      await cnLoadLog(true);
+    } catch (er) { $("#rpCump").innerHTML = `<p class="small" style="color:var(--bad)">${esc(er.message || er)}</p>`; return; }
+    pintaCump();
+  }
+  function pintaCump() {
+    const EQ = S.rp.equipo || {}, esEmp = id => EQ[id]?.rol === "empleado", nomU = id => EQ[id]?.nombre || "Sin nombre";
+    const ahora = new Date().toISOString(), hoy = HOY(), tAhora = turnoDe(ahora);
+    const filas = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(Date.now() - i * 864e5), dia = new Intl.DateTimeFormat("en-CA", {timeZone: "America/La_Paz", year: "numeric", month: "2-digit", day: "2-digit"}).format(d);
+      if (new Date(dia + "T12:00:00").getDay() === 0) continue; // domingo cerrado
+      for (const t of ["tarde", "manana"]) {
+        if (dia === hoy && t === "tarde" && tAhora === "manana") continue;
+        const reps = S.rp.cump.filter(r => r.dia === dia && r.turno === t);
+        const vend = new Set(Object.values(S.ventas).filter(v => v.dia === dia && !v.anulada && turnoDe(v.fecha) === t && esEmp(v.por)).map(v => v.por));
+        reps.forEach(r => esEmp(r.por) && vend.add(r.por));
+        const cnts = (S.cn.log || []).filter(c => c.dia === dia && c.turno === t);
+        if (!vend.size && !cnts.length) continue;
+        const gente = [...vend].map(id => { const mias = reps.filter(r => r.por === id); return {id, nom: nomU(id), n: mias.length, ok: mias.filter(r => r.estado !== "pendiente").length, prob: mias.filter(r => r.estado === "problema")}; });
+        filas.push({dia, t, actual: dia === hoy && t === tAhora, cnts, gente});
+      }
+    }
+    if (!filas.length) { $("#rpCump").innerHTML = `<p class="small muted">Todavía no hay turnos registrados.</p>`; return; }
+    const fd = dia => dia.split("-").reverse().slice(0, 2).join("/");
+    $("#rpCump").innerHTML = `<div class="tbl"><table><thead><tr><th>Turno</th><th>Conteo rápido</th><th>Repisas (5 por persona)</th></tr></thead><tbody>${filas.map(f => {
+      const cnt = f.cnts.length ? f.cnts.map(c => `<span class="chip ok">✔ ${hora(c.fecha)}${c.por_nombre ? " · " + esc(c.por_nombre) : ""}</span>${c.faltan ? ` <span class="chip bad">${c.faltan} faltan</span>` : ""}`).join(" ") : `<span class="chip ${f.actual ? "warn" : "bad"}">${f.actual ? "⏳ Pendiente" : "✘ No se hizo"}</span>`;
+      const rep = f.gente.length ? f.gente.map(g => {
+        const cls = g.n && g.ok >= g.n ? "ok" : f.actual ? "warn" : "bad";
+        const txt = g.n ? `${g.ok}/${g.n}` : (f.actual ? "0/5 · aún no empieza" : "✘ no revisó ninguna");
+        return `<div><span class="chip ${cls}">${esc(g.nom.split(" ")[0])} · ${txt}</span>${g.prob.map(r => `<div class="small" style="color:var(--bad)">⚠ ${esc(r.repisa)} (${esc(S.marcas[r.marca]?.nombre || r.marca || "")}): ${esc(r.nota || "")}</div>`).join("")}</div>`;
+      }).join("") : `<span class="small muted">—</span>`;
+      return `<tr><td class="small"><b>${fd(f.dia)}</b> ${esc(TURNOS[f.t].n)}${f.actual ? ` <span class="chip">ahora</span>` : ""}</td><td>${cnt}</td><td style="display:flex;flex-direction:column;gap:4px">${rep}</td></tr>`;
+    }).join("")}</tbody></table></div>`;
   }
   $("#rpLista").addEventListener("input", e => { const i = e.target.closest(".rpNota"); if (i) S.rp.nota[i.closest("[data-rpid]").dataset.rpid] = i.value; });
   $("#rpLista").addEventListener("click", async e => {
@@ -2624,8 +2655,9 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     try { chk(await sb.rpc("marcar_repisa", {p_id: id, p_estado: ok ? "ok" : mal ? "problema" : "pendiente", p_nota: mal ? nota : null})); delete S.rp.nota[id]; toast(ok ? "Repisa revisada ✔" : mal ? "Problema anotado: avísale a un socio" : "Desmarcada"); await rpCargar(true); }
     catch (er) { b.disabled = false; fail(er); }
   });
-  $("#rpRef").addEventListener("click", () => rpCump());
+  $("#rpRef").addEventListener("click", () => rpCump(true));
   function cnBadge() {
+    if (S.rol !== "empleado") return;
     const t = turnoDe(new Date().toISOString());
     const falRep = (S.rp.rows || []).filter(r => r.estado === "pendiente").length;
     const falCnt = S.cn.log ? !(S.cn.log || []).some(c => c.dia === HOY() && c.turno === t) : false;
@@ -2704,7 +2736,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     if (!$("#cnAddRes").contains(document.activeElement)) pintaCnSel();
     pintaCnEstado(); cnLoadLog();
     if (S.cn.log) pintaCnLog();
-    rpCargar();
+    if (S.rol === "empleado") rpCargar(); else rpCump();
   }
   async function cnGuardarLista(ids) {
     const val = JSON.stringify([...new Set(ids)]);
@@ -2770,7 +2802,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 
   function render() {
     if ($("#appView").hidden) return;
-    if (!S.cnAuto) { S.cnAuto = true; cnLoadLog().catch(() => {}); if (S.rol === "empleado") rpCargar().catch(() => {}); setInterval(() => { if (!document.hidden) { cnLoadLog(true).catch(() => {}); if (S.rol === "empleado" || S.rp.rows) rpCargar(true).catch(() => {}); } }, 300000); }
+    if (!S.cnAuto) { S.cnAuto = true; cnLoadLog().catch(() => {}); if (S.rol === "empleado") rpCargar().catch(() => {}); setInterval(() => { if (!document.hidden) { cnLoadLog(true).catch(() => {}); if (S.rol === "empleado") rpCargar(true).catch(() => {}); else if (S.tab === "cnt") rpCump(true).catch(() => {}); } }, 300000); }
     renderTop();
     if (S.tab === "caja") renderCaja();
     if (S.tab === "cierre") renderCierre();

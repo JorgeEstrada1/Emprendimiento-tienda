@@ -159,6 +159,11 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 #aiLog .m{max-width:88%;padding:8px 11px;border-radius:12px;white-space:pre-wrap;line-height:1.4;font-size:14px;overflow-wrap:anywhere}
 #aiLog .u{align-self:flex-end;background:var(--grape-soft);color:var(--ink)}
 #aiLog .a{align-self:flex-start;background:var(--bg);border:1px solid var(--line)}
+#aiLog .acc{align-self:stretch;border:1px dashed var(--grape);border-radius:12px;padding:8px 10px;font-size:14px;display:flex;flex-direction:column;gap:6px}
+#aiLog .m img{max-width:120px;max-height:120px;border-radius:8px;display:block;margin-bottom:4px}
+#aiLog .cp{margin-top:6px}
+#aiFotos{display:flex;gap:6px;padding:6px 12px 0;flex-wrap:wrap}#aiFotos img{width:52px;height:52px;object-fit:cover;border-radius:8px}
+#aiForm{gap:6px}
 #aiForm{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line)}
 #aiForm input{flex:1;min-width:0}
 
@@ -371,6 +376,14 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 
   <section data-view="cnt" hidden>
     <div class="panel" style="margin-top:18px">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><h2 style="margin:0">Mis 5 repisas del turno</h2><div class="small muted">Cada persona revisa sí o sí 5 repisas en su turno: que estén los productos, con etiqueta, ordenados y sin nada roto. Se eligen al azar empezando por las que hace más tiempo no se revisan.</div></div><span id="rpEstado"></span></div>
+      <div id="rpLista" style="margin-top:12px"><p class="small muted">Cargando…</p></div>
+    </div>
+    <div class="panel soc" style="margin-top:14px">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Cumplimiento de repisas (7 días)</h2><button class="b sm" type="button" id="rpRef">Actualizar</button></div>
+      <div id="rpCump" style="margin-top:10px"><p class="small muted">Cargando…</p></div>
+    </div>
+    <div class="panel" style="margin-top:14px">
       <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><h2 style="margin:0">Conteo rápido del turno</h2><div class="small muted">Al empezar o cambiar de turno, cuenta en la repisa los productos de esta lista y anota cuántos hay. Si falta algo, lo sabemos el mismo día.</div></div><span id="cnTurno" class="row" style="gap:6px"></span></div>
       <div id="cnEstado" style="margin-top:10px"></div>
       <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
@@ -720,8 +733,9 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 <button class="b pri" type="button" id="aiBtn" hidden aria-expanded="false" aria-controls="aiBox">💬 Pregúntame</button>
 <div id="aiBox" hidden role="dialog" aria-label="Asistente de la tienda">
   <header><b>Asistente del Parralito</b><span class="row" style="gap:6px"><button class="b sm" type="button" id="aiNuevo">Nuevo</button><button class="b sm" type="button" id="aiCerrar" aria-label="Cerrar">✕</button></span></header>
-  <div id="aiLog" aria-live="polite"><div class="m a">Hola 👋 Pregúntame por productos, códigos, cuántas quedan, dónde está una marca, su celular o si está al día con su pago. Ej: «¿cuántos OTG quedan de CSF?»</div></div>
-  <form id="aiForm" autocomplete="off"><input id="aiQ" placeholder="Escribe tu pregunta…" maxlength="500"><button class="b pri" type="submit">Enviar</button></form>
+  <div id="aiLog" aria-live="polite"><div class="m a">Hola 👋 Puedo buscar productos y marcas, decirte qué falta en tu turno, mirar fotos (etiquetas, repisas), redactar mensajes de WhatsApp y preparar retiros o la revisión de tus repisas para que tú confirmes. Ej: «¿qué me falta en el turno?», «retira 2 KAL.LN.12bs, vencidos», «mensaje para una señora que pregunta por repisas».</div></div>
+  <div id="aiFotos" hidden></div>
+  <form id="aiForm" autocomplete="off"><label class="b" id="aiFotoBtn" title="Adjuntar foto" aria-label="Adjuntar foto" style="cursor:pointer;padding:8px 10px">📷<input id="aiFoto" type="file" accept="image/*" multiple hidden></label><input id="aiQ" placeholder="Pregunta, pide un mensaje o manda una foto…" maxlength="1200"><button class="b pri" type="submit">Enviar</button></form>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -2063,20 +2077,67 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
   $("#scanOpc").addEventListener("click", e => { const b = e.target.closest("[data-scp]"); if (b && S.productos[b.dataset.scp]) scanAgregar(S.productos[b.dataset.scp]); });
   $("#scanCerrar").addEventListener("click", scanCerrar);
 
-  // ---------- asistente (chat) para el personal: consulta stock, productos y marcas sin montos ----------
-  S.ai = {msgs: [], busy: false};
+  // ---------- asistente (chat): consulta, mira fotos, redacta mensajes y prepara acciones que la persona confirma ----------
+  S.ai = {msgs: [], busy: false, fotos: [], acc: {}, saludo: false};
   const aiAdd = (cls, t) => { const d = document.createElement("div"); d.className = "m " + cls; d.textContent = t; $("#aiLog").appendChild(d); $("#aiLog").scrollTop = $("#aiLog").scrollHeight; return d; };
-  $("#aiBtn").addEventListener("click", () => { const o = $("#aiBox").hidden; $("#aiBox").hidden = !o; $("#aiBtn").setAttribute("aria-expanded", o); if (o) $("#aiQ").focus(); });
+  const aiCopiar = d => { const b = document.createElement("button"); b.type = "button"; b.className = "b sm cp"; b.textContent = "📋 Copiar"; b.addEventListener("click", async () => { const t = d.dataset.txt; try { await navigator.clipboard.writeText(t); b.textContent = "✔ Copiado"; } catch { const r = document.createRange(); r.selectNodeContents(d); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); b.textContent = "Selecciona y copia"; } setTimeout(() => b.textContent = "📋 Copiar", 2000); }); d.appendChild(document.createElement("br")); d.appendChild(b); };
+  async function aiPendientes() {
+    const t = turnoDe(new Date().toISOString()), out = [];
+    try { const c = chk(await sb.from("conteos_turno").select("id").eq("dia", HOY()).eq("turno", t)); if (!c.length) out.push("el conteo rápido"); } catch {}
+    try { const r = chk(await sb.from("revision_repisas").select("estado").eq("dia", HOY()).eq("turno", t).eq("por", S.uid)); const f = r.filter(x => x.estado === "pendiente").length; if (!r.length) out.push("revisar tus 5 repisas"); else if (f) out.push(`revisar ${f} de tus repisas`); } catch {}
+    return out;
+  }
+  $("#aiBtn").addEventListener("click", async () => {
+    const o = $("#aiBox").hidden; $("#aiBox").hidden = !o; $("#aiBtn").setAttribute("aria-expanded", o); if (!o) return;
+    $("#aiQ").focus();
+    if (!S.ai.saludo) { S.ai.saludo = true; const p = await aiPendientes(); if (p.length) aiAdd("a", `⏰ En este turno (${TURNOS[turnoDe(new Date().toISOString())].n.toLowerCase()}) te falta: ${p.join(" y ")}. Está en la pestaña Conteo ⏱.`); }
+  });
   $("#aiCerrar").addEventListener("click", () => { $("#aiBox").hidden = true; $("#aiBtn").setAttribute("aria-expanded", false); });
-  $("#aiNuevo").addEventListener("click", () => { S.ai.msgs = []; $$("#aiLog .m").forEach((x, i) => i && x.remove()); });
+  $("#aiNuevo").addEventListener("click", () => { S.ai.msgs = []; S.ai.fotos = []; S.ai.acc = {}; pintaAiFotos(); $$("#aiLog > *").forEach((x, i) => i && x.remove()); });
+  function pintaAiFotos() { const b = $("#aiFotos"); b.hidden = !S.ai.fotos.length; b.innerHTML = S.ai.fotos.map((f, i) => `<span style="position:relative"><img src="data:${f.media_type};base64,${f.data}" alt="Foto ${i + 1}"><button class="b sm" type="button" data-aifq="${i}" aria-label="Quitar foto" style="position:absolute;top:-6px;right:-6px;padding:0 6px;min-height:0">×</button></span>`).join(""); }
+  const achicar = file => new Promise((ok, ko) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { const k = Math.min(1, 1280 / Math.max(im.width, im.height)); const c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok({media_type: "image/jpeg", data: c.toDataURL("image/jpeg", .82).split(",")[1]}); }; im.onerror = () => { URL.revokeObjectURL(u); ko(new Error("No se pudo leer la foto")); }; im.src = u; });
+  $("#aiFoto").addEventListener("change", async e => { for (const f of [...e.target.files].slice(0, 3 - S.ai.fotos.length)) { try { S.ai.fotos.push(await achicar(f)); } catch (er) { toast(er.message); } } e.target.value = ""; pintaAiFotos(); $("#aiQ").focus(); });
+  $("#aiFotos").addEventListener("click", e => { const b = e.target.closest("[data-aifq]"); if (!b) return; S.ai.fotos.splice(+b.dataset.aifq, 1); pintaAiFotos(); });
+  function aiAccion(a) {
+    const id = Math.random().toString(36).slice(2); S.ai.acc[id] = a;
+    const d = document.createElement("div"); d.className = "acc";
+    d.innerHTML = `<div>${a.tipo === "retirar_stock" ? "📦" : "🧺"} ${esc(a.resumen)}</div><div class="row" style="gap:6px"><button class="b sm pri" type="button" data-aiok="${id}">Confirmar</button><button class="b sm" type="button" data-aino="${id}">Cancelar</button></div>`;
+    $("#aiLog").appendChild(d); $("#aiLog").scrollTop = $("#aiLog").scrollHeight;
+  }
+  $("#aiLog").addEventListener("click", async e => {
+    const ok = e.target.closest("[data-aiok]"), no = e.target.closest("[data-aino]");
+    const box = (ok || no)?.closest(".acc"); if (!box) return;
+    const a = S.ai.acc[(ok || no).dataset.aiok || (ok || no).dataset.aino]; if (!a) return;
+    if (no) { box.innerHTML = `<div class="muted">✖ Cancelado: ${esc(a.resumen)}</div>`; S.ai.msgs.push({role: "user", content: "(Cancelé la acción: " + a.resumen + ")"}); return; }
+    ok.disabled = true;
+    try {
+      if (a.tipo === "retirar_stock") {
+        const r = chk(await sb.rpc("retirar_stock", {p_producto: a.producto, p_cant: a.cantidad, p_motivo: a.motivo, p_nota: a.nota}));
+        if (r?.error === "stock") throw new Error("stock: solo quedan " + r.stock);
+        if (S.productos[a.producto]) S.productos[a.producto].stock = r.despues; refresh("productos"); S.rt.t = 0;
+        box.innerHTML = `<div>✅ Hecho: ${esc(a.resumen)}</div>`;
+      } else if (a.tipo === "marcar_repisa") {
+        chk(await sb.rpc("marcar_repisa", {p_id: a.id, p_estado: a.estado, p_nota: a.nota}));
+        box.innerHTML = `<div>✅ Hecho: ${esc(a.resumen)}</div>`; rpCargar(true);
+      }
+      S.ai.msgs.push({role: "user", content: "(Confirmé y se hizo: " + a.resumen + ")"});
+    } catch (er) { ok.disabled = false; box.insertAdjacentHTML("beforeend", `<div class="small" style="color:var(--bad)">No se pudo: ${esc(er.message || er)}</div>`); }
+  });
   $("#aiForm").addEventListener("submit", async e => {
-    e.preventDefault(); const q = $("#aiQ").value.trim(); if (!q || S.ai.busy) return;
-    $("#aiQ").value = ""; aiAdd("u", q); S.ai.msgs.push({role: "user", content: q}); S.ai.busy = true;
+    e.preventDefault(); let q = $("#aiQ").value.trim(); const fotos = S.ai.fotos.slice();
+    if ((!q && !fotos.length) || S.ai.busy) return;
+    if (!q) q = "¿Qué ves en esta foto?";
+    $("#aiQ").value = ""; const um = aiAdd("u", q);
+    fotos.forEach(f => { const im = document.createElement("img"); im.src = "data:" + f.media_type + ";base64," + f.data; im.alt = "Foto enviada"; um.prepend(im); });
+    S.ai.fotos = []; pintaAiFotos();
+    S.ai.msgs.push({role: "user", content: (fotos.length ? `[Mandé ${fotos.length} foto${fotos.length > 1 ? "s" : ""}] ` : "") + q}); S.ai.busy = true;
     const w = aiAdd("a", "Pensando…");
     try {
-      const {data, error} = await sb.functions.invoke("asistente", {body: {mensajes: S.ai.msgs.slice(-12)}});
+      const {data, error} = await sb.functions.invoke("asistente", {body: {mensajes: S.ai.msgs.slice(-12), imagenes: fotos, turno: turnoDe(new Date().toISOString())}});
       if (error) throw error;
-      const t = data?.texto || data?.error || "No tengo respuesta."; w.textContent = t; S.ai.msgs.push({role: "assistant", content: t});
+      const t = data?.texto || data?.error || "No tengo respuesta."; w.textContent = t; w.dataset.txt = t; S.ai.msgs.push({role: "assistant", content: t});
+      if (t.length > 60) aiCopiar(w);
+      (data?.acciones || []).forEach(aiAccion);
     } catch (er) { w.textContent = "No pude conectar con el asistente. Revisa el internet e intenta otra vez."; S.ai.msgs.pop(); }
     S.ai.busy = false; $("#aiLog").scrollTop = $("#aiLog").scrollHeight;
   });
@@ -2520,6 +2581,57 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     finally { S.cj.busy = false; await loadCanjes().catch(() => {}); if (conStock) refresh("productos"); pintarCanje(); }
   });
 
+  // ---------- revisión de 5 repisas por turno ----------
+  S.rp = {rows: null, t: 0, turno: null, cump: null, nota: {}};
+  async function rpCargar(force) {
+    const t = turnoDe(new Date().toISOString());
+    if (!force && S.rp.rows && S.rp.turno === t && Date.now() - S.rp.t < 30000) { if (!$("#rpLista").contains(document.activeElement)) pintaRp(); return; }
+    if (S.rp.loading) return; S.rp.loading = true;
+    let nom = ""; try { nom = localStorage.getItem("ciPor") || ""; } catch {}
+    try { S.rp.rows = chk(await sb.rpc("repisas_turno", {p_turno: t, p_nombre: nom || null})) || []; S.rp.turno = t; S.rp.t = Date.now(); S.rp.loading = false; }
+    catch (er) { S.rp.loading = false; $("#rpLista").innerHTML = `<p class="small" style="color:var(--bad)">No se pudo cargar: ${esc(er.message || er)}</p>`; return; }
+    pintaRp(); cnBadge();
+    if (S.rol !== "empleado") rpCump();
+  }
+  function pintaRp() {
+    const R = S.rp.rows || [], hechas = R.filter(r => r.estado !== "pendiente").length;
+    $("#rpEstado").innerHTML = R.length ? `<span class="chip ${hechas === R.length ? "ok" : "warn"}">${hechas} de ${R.length} revisadas · turno ${esc(TURNOS[S.rp.turno]?.n.toLowerCase() || "")}</span>` : "";
+    if (!R.length) { $("#rpLista").innerHTML = `<p class="small muted">No hay repisas para asignar en este turno (todas ya fueron revisadas hoy).</p>`; return; }
+    $("#rpLista").innerHTML = R.map(r => {
+      const m = S.marcas[r.marca], ps = prodsDe(r.marca).filter(p => p.stock > 0);
+      const est = r.estado === "ok" ? `<span class="chip ok">✔ Revisada ${r.revisada ? hora(r.revisada) : ""}</span>` : r.estado === "problema" ? `<span class="chip bad">⚠ Problema: ${esc(r.nota || "")}</span>` : `<span class="chip warn">Pendiente</span>`;
+      return `<div style="padding:10px 0;border-bottom:1px solid var(--line)" data-rpid="${esc(r.id)}">
+        <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><div><b class="num">${esc(r.repisa)}</b> · ${esc(m?.nombre || r.marca || "")} <span class="small muted">${ps.length} productos, ${ps.reduce((a, p) => a + p.stock, 0)} unidades</span></div>${est}</div>
+        <details style="margin-top:4px"><summary class="small">Ver productos que deberían estar</summary><div class="small" style="margin-top:4px">${ps.map(p => `${esc(p.nombre)} <span class="muted num">${esc(p.codigo || "")}</span> × ${p.stock}`).join("<br>") || "Sin productos con stock"}</div></details>
+        ${r.estado === "pendiente" ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px;align-items:flex-end"><button class="b sm pri" type="button" data-rpok="${esc(r.id)}">✔ Revisada, todo bien</button><label class="f" style="margin:0;flex:1 1 200px">¿Viste algún problema?<input class="rpNota" placeholder="Ej. falta 1 collar, etiqueta caída" value="${esc(S.rp.nota[r.id] || "")}"></label><button class="b sm danger" type="button" data-rpmal="${esc(r.id)}">⚠ Marcar problema</button></div>` : `<button class="b sm" type="button" data-rpdes="${esc(r.id)}" style="margin-top:6px">Deshacer</button>`}
+      </div>`;
+    }).join("");
+  }
+  async function rpCump() {
+    const desde = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+    try { S.rp.cump = chk(await sb.from("revision_repisas").select("dia,turno,por,por_nombre,repisa,marca,estado,nota,revisada").gte("dia", desde).order("dia", {ascending: false})) || []; } catch (er) { $("#rpCump").innerHTML = `<p class="small" style="color:var(--bad)">${esc(er.message || er)}</p>`; return; }
+    const g = {}; S.rp.cump.forEach(r => { const k = r.dia + "|" + r.turno + "|" + r.por; (g[k] ||= {dia: r.dia, turno: r.turno, nom: r.por_nombre, rows: []}).rows.push(r); if (r.por_nombre) g[k].nom = r.por_nombre; });
+    const L = Object.values(g).sort((a, b) => b.dia.localeCompare(a.dia) || b.turno.localeCompare(a.turno));
+    $("#rpCump").innerHTML = L.length ? `<div class="tbl"><table><tbody>${L.map(x => { const h = x.rows.filter(r => r.estado !== "pendiente").length, pr = x.rows.filter(r => r.estado === "problema");
+      return `<tr><td class="small num">${x.dia.split("-").reverse().slice(0, 2).join("/")}</td><td>${esc(TURNOS[x.turno]?.n || x.turno)} · ${esc(x.nom || "Sin nombre")}</td><td class="r"><span class="chip ${h === x.rows.length ? "ok" : "bad"}">${h}/${x.rows.length}</span></td><td class="small">${pr.map(r => `⚠ ${esc(r.repisa)}: ${esc(r.nota || "")}`).join("<br>")}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="small muted">Todavía no hay revisiones.</p>`;
+  }
+  $("#rpLista").addEventListener("input", e => { const i = e.target.closest(".rpNota"); if (i) S.rp.nota[i.closest("[data-rpid]").dataset.rpid] = i.value; });
+  $("#rpLista").addEventListener("click", async e => {
+    const ok = e.target.closest("[data-rpok]"), mal = e.target.closest("[data-rpmal]"), des = e.target.closest("[data-rpdes]"); const b = ok || mal || des; if (!b) return;
+    const id = b.dataset.rpok || b.dataset.rpmal || b.dataset.rpdes, nota = (S.rp.nota[id] || "").trim();
+    if (mal && !nota) { toast("Escribe qué problema viste"); b.closest("[data-rpid]").querySelector(".rpNota")?.focus(); return; }
+    b.disabled = true;
+    try { chk(await sb.rpc("marcar_repisa", {p_id: id, p_estado: ok ? "ok" : mal ? "problema" : "pendiente", p_nota: mal ? nota : null})); delete S.rp.nota[id]; toast(ok ? "Repisa revisada ✔" : mal ? "Problema anotado: avísale a un socio" : "Desmarcada"); await rpCargar(true); }
+    catch (er) { b.disabled = false; fail(er); }
+  });
+  $("#rpRef").addEventListener("click", () => rpCump());
+  function cnBadge() {
+    const t = turnoDe(new Date().toISOString());
+    const falRep = (S.rp.rows || []).filter(r => r.estado === "pendiente").length;
+    const falCnt = S.cn.log ? !(S.cn.log || []).some(c => c.dia === HOY() && c.turno === t) : false;
+    $('nav.tabs button[data-tab="cnt"]').textContent = "Conteo ⏱" + (falRep || falCnt ? " (" + (falRep + (falCnt ? 1 : 0)) + ")" : "");
+  }
+
   // ---------- conteo rápido por turno ----------
   S.cn = {turno: null, vals: {}, q: "", addQ: "", log: null, t: 0, open: null, busy: false};
   try { S.cn.vals = JSON.parse(localStorage.getItem("cnVals") || "{}"); } catch { S.cn.vals = {}; }
@@ -2535,7 +2647,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     const desde = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
     try { S.cn.log = chk(await sb.from("conteos_turno").select("*").gte("dia", desde).order("fecha", {ascending: false}).limit(60)) || []; S.cn.t = Date.now(); }
     catch (er) { S.cn.log = []; $("#cnLog").innerHTML = `<p class="small" style="color:var(--bad)">No se pudo cargar: ${esc(er.message || er)}</p>`; return; }
-    pintaCnLog(); pintaCnEstado();
+    pintaCnLog(); pintaCnEstado(); cnBadge();
   }
   function pintaCnEstado() {
     const t = S.cn.turno, hechos = (S.cn.log || []).filter(c => c.dia === HOY() && c.turno === t);
@@ -2592,6 +2704,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     if (!$("#cnAddRes").contains(document.activeElement)) pintaCnSel();
     pintaCnEstado(); cnLoadLog();
     if (S.cn.log) pintaCnLog();
+    rpCargar();
   }
   async function cnGuardarLista(ids) {
     const val = JSON.stringify([...new Set(ids)]);
@@ -2657,6 +2770,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 
   function render() {
     if ($("#appView").hidden) return;
+    if (!S.cnAuto) { S.cnAuto = true; cnLoadLog().catch(() => {}); if (S.rol === "empleado") rpCargar().catch(() => {}); setInterval(() => { if (!document.hidden) { cnLoadLog(true).catch(() => {}); if (S.rol === "empleado" || S.rp.rows) rpCargar(true).catch(() => {}); } }, 300000); }
     renderTop();
     if (S.tab === "caja") renderCaja();
     if (S.tab === "cierre") renderCierre();

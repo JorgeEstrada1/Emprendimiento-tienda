@@ -234,6 +234,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       <button role="tab" data-tab="rev" aria-selected="false">Revisión ✓</button>
       <button role="tab" data-tab="reg" aria-selected="false">Registrar ✍</button>
       <button role="tab" data-tab="ret" aria-selected="false">Retirar 📦</button>
+      <button role="tab" data-tab="cnt" aria-selected="false">Conteo ⏱</button>
       <button role="tab" data-tab="lbl" aria-selected="false">Etiquetas 🏷️</button>
       <button role="tab" class="soc" data-tab="hist" aria-selected="false">Historial stock</button>
       <button role="tab" class="soc" data-tab="desc" aria-selected="false">Descuentos</button>
@@ -366,6 +367,32 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       </form>
     </div>
     <div class="panel" style="margin-top:18px"><h2 style="margin:0">Últimos registros</h2><div id="rgList"></div></div>
+  </section>
+
+  <section data-view="cnt" hidden>
+    <div class="panel" style="margin-top:18px">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><h2 style="margin:0">Conteo rápido del turno</h2><div class="small muted">Al empezar o cambiar de turno, cuenta en la repisa los productos de esta lista y anota cuántos hay. Si falta algo, lo sabemos el mismo día.</div></div><span id="cnTurno" class="row" style="gap:6px"></span></div>
+      <div id="cnEstado" style="margin-top:10px"></div>
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
+        <label class="f" style="flex:1 1 200px;margin:0">¿Quién cuenta?<input id="cnPor" placeholder="Tu nombre" autocomplete="off"></label>
+        <label class="f" style="flex:1 1 200px;margin:0">Buscar en la lista<input id="cnQ" type="search" placeholder="Código, producto o marca" autocomplete="off"></label>
+      </div>
+      <div id="cnLista" style="margin-top:12px"></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
+        <label class="f" style="flex:1 1 260px;margin:0">Nota (opcional)<input id="cnNota" placeholder="Ej. la repisa M5 estaba desordenada"></label>
+        <button class="b pri" type="button" id="cnGuardar">Guardar conteo</button>
+      </div>
+    </div>
+    <div class="panel soc" style="margin-top:14px">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><h2 style="margin:0">Productos a contar</h2><div class="small muted">Elige los productos chicos y de valor (los más fáciles de robar). Unos 20–30 para que el conteo tome 5 minutos.</div></div><button class="b sm" type="button" id="cnSugerir">Sugerir los 25 más caros</button></div>
+      <label class="f" style="margin-top:10px">Agregar producto<input id="cnAddQ" type="search" placeholder="Código, producto o marca" autocomplete="off"></label>
+      <div id="cnAddRes"></div>
+      <div id="cnSel" style="margin-top:10px"></div>
+    </div>
+    <div class="panel" style="margin-top:14px">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Conteos de los últimos 14 días</h2><button class="b sm" type="button" id="cnRef">Actualizar</button></div>
+      <div id="cnLog"><p class="small muted">Cargando…</p></div>
+    </div>
   </section>
 
   <section data-view="lbl" hidden>
@@ -795,7 +822,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
       for (const k of ["pagos", "liquidaciones", "donaciones"]) loaders[k] = async () => {};
       loaders.marcas = async () => { const d = chk(await sb.rpc("marcas_caja")); S.marcas = {}; (d || []).forEach(m => S.marcas[m.id] = m); };
       loaders.ventas = async () => { const d = await todo(() => sb.from("ventas").select("*").eq("dia", HOY()).order("fecha", {ascending: false}).order("id")); S.ventas = {}; d.forEach(v => S.ventas[v.id] = v); };
-      if (!["caja", "cierre", "stock", "inv", "canje", "rev", "reg", "ret", "lbl"].includes(S.tab)) $('nav.tabs button[data-tab="caja"]').click();
+      if (!["caja", "cierre", "stock", "inv", "canje", "rev", "reg", "ret", "cnt", "lbl"].includes(S.tab)) $('nav.tabs button[data-tab="caja"]').click();
     }
     try { await Promise.all(Object.values(loaders).map(f => f())); } catch (e) { fail(e); }
     sb.channel("caja").on("postgres_changes", {event: "*", schema: "public"}, p => { if (loaders[p.table]) refresh(p.table); }).subscribe();
@@ -2272,7 +2299,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
 
   // ---------- historial de stock (solo lectura) ----------
   S.hs = {mid: "", data: [], t: 0};
-  const HS_TIPO = {ingreso: ["Dejó", "g"], alta: ["Producto nuevo", "g"], venta: ["Venta", "ok"], anulacion: ["Venta anulada", "warn"], donacion: ["Donación", "warn"], ajuste: ["Ajuste manual", "bad"], ajuste_sistema: ["Corrección del sistema", "bad"], eliminado: ["Producto eliminado", "bad"], retiro: ["Retiro", "warn"], corte: ["Stock al iniciar", ""]};
+  const HS_TIPO = {ingreso: ["Dejó", "g"], alta: ["Producto nuevo", "g"], venta: ["Venta", "ok"], anulacion: ["Venta anulada", "warn"], donacion: ["Donación", "warn"], ajuste: ["Ajuste manual", "bad"], ajuste_sistema: ["Corrección del sistema", "bad"], eliminado: ["Producto eliminado", "bad"], retiro: ["Retiro", "warn"], vencido: ["Vencido", "warn"], faltante: ["Faltante (conteo)", "bad"], corte: ["Stock al iniciar", ""]};
   const hsQuien = (r, sinUsuario) => { const n = r.usuario || (r.por ? S.ih.socios?.[r.por] : ""); if (!n) return r.por ? "usuario de caja" : sinUsuario; const rol = r.usuario_rol === "empleado" ? "personal" : r.usuario_rol === "socio" ? "socio" : ""; return n + (rol ? " (" + rol + ")" : ""); };
   const hsGrupo = t => t === "ingreso" || t === "alta" ? "ingreso" : t === "venta" ? "venta" : t === "donacion" ? "donacion" : t === "corte" ? "corte" : "ajuste";
   const hsNrm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -2493,6 +2520,141 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     finally { S.cj.busy = false; await loadCanjes().catch(() => {}); if (conStock) refresh("productos"); pintarCanje(); }
   });
 
+  // ---------- conteo rápido por turno ----------
+  S.cn = {turno: null, vals: {}, q: "", addQ: "", log: null, t: 0, open: null, busy: false};
+  try { S.cn.vals = JSON.parse(localStorage.getItem("cnVals") || "{}"); } catch { S.cn.vals = {}; }
+  const cnGuardaVals = () => { try { localStorage.setItem("cnVals", JSON.stringify(S.cn.vals)); } catch {} };
+  const cnTurnoAhora = () => turnoDe(new Date().toISOString());
+  const cnIds = () => { try { const a = JSON.parse(S.aj.conteo_lista || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
+  const cnProds = () => cnIds().map(id => S.productos[id]).filter(p => p && S.marcas[p.marca]?.activa !== false)
+    .sort((a, b) => (S.marcas[a.marca]?.nombre || "").localeCompare(S.marcas[b.marca]?.nombre || "", "es") || a.nombre.localeCompare(b.nombre, "es"));
+  const cnStock = p => Math.max(0, +p.stock || 0);
+  const cnNomT = t => TURNOS[t]?.n || t;
+  async function cnLoadLog(force) {
+    if (!force && S.cn.log && Date.now() - S.cn.t < 20000) return;
+    const desde = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+    try { S.cn.log = chk(await sb.from("conteos_turno").select("*").gte("dia", desde).order("fecha", {ascending: false}).limit(60)) || []; S.cn.t = Date.now(); }
+    catch (er) { S.cn.log = []; $("#cnLog").innerHTML = `<p class="small" style="color:var(--bad)">No se pudo cargar: ${esc(er.message || er)}</p>`; return; }
+    pintaCnLog(); pintaCnEstado();
+  }
+  function pintaCnEstado() {
+    const t = S.cn.turno, hechos = (S.cn.log || []).filter(c => c.dia === HOY() && c.turno === t);
+    const box = $("#cnEstado");
+    box.innerHTML = hechos.length
+      ? `<div class="chip ok">✔ Turno ${esc(cnNomT(t).toLowerCase())} de hoy ya contado: ${hechos.map(c => `${hora(c.fecha)}${c.por_nombre ? " por " + esc(c.por_nombre) : ""}${c.faltan ? ` · <b>${c.faltan} faltan</b>` : ""}`).join(" · ")}</div>`
+      : `<div class="chip warn">⏳ Falta el conteo del turno ${esc(cnNomT(t).toLowerCase())} de hoy</div>`;
+  }
+  function pintaCnLista() {
+    const box = $("#cnLista"), ps = cnProds();
+    if (!ps.length) { box.innerHTML = `<p class="small muted">Todavía no hay productos en la lista.${S.rol === "empleado" ? " Pídele a un socio que la arme." : " Agrégalos abajo, en «Productos a contar»."}</p>`; return; }
+    const q = nrm(S.cn.q.trim());
+    const vis = q ? ps.filter(p => nrm(p.codigo).includes(q) || nrm(p.nombre).includes(q) || nrm(S.marcas[p.marca]?.nombre).includes(q)) : ps;
+    const n = ps.length, hechos = ps.filter(p => S.cn.vals[p.id] !== undefined && S.cn.vals[p.id] !== "").length;
+    const dif = ps.filter(p => S.cn.vals[p.id] !== undefined && S.cn.vals[p.id] !== "" && +S.cn.vals[p.id] !== cnStock(p)).length;
+    box.innerHTML = `<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="chip">${hechos} de ${n} contados</span>${dif ? `<span class="chip bad">≠ ${dif} no cuadran</span>` : ""}<button class="b sm" type="button" id="cnTodoOk">Marcar los que faltan como «está todo»</button><button class="b sm" type="button" id="cnLimpiar">Borrar lo anotado</button></div>
+      <div class="tbl"><table><thead><tr><th>Producto</th><th class="r">Sistema</th><th class="r">Contado</th><th></th></tr></thead><tbody>${vis.map(p => {
+        const v = S.cn.vals[p.id], has = v !== undefined && v !== "", d = has ? +v - cnStock(p) : 0;
+        return `<tr data-cnp="${esc(p.id)}"><td><b>${esc(p.nombre)}</b><div class="small muted num">${esc(p.codigo || "")} · ${esc(S.marcas[p.marca]?.nombre || p.marca)}</div></td><td class="r num">${cnStock(p)}</td><td class="r"><input class="cnIn" type="number" min="0" inputmode="numeric" value="${has ? esc(v) : ""}" style="width:74px;text-align:right" aria-label="Contado de ${esc(p.nombre)}"></td><td class="r" style="white-space:nowrap">${has ? (d === 0 ? `<span class="chip ok">✔</span>` : d < 0 ? `<span class="chip bad">Faltan ${-d}</span>` : `<span class="chip warn">Sobran ${d}</span>`) : `<button class="b sm" type="button" data-cneq="${esc(p.id)}">= ${cnStock(p)}</button>`}</td></tr>`;
+      }).join("")}</tbody></table></div>`;
+  }
+  function pintaCnSel() {
+    if (S.rol === "empleado") return;
+    const ps = cnIds().map(id => S.productos[id]).filter(Boolean);
+    $("#cnSel").innerHTML = ps.length ? `<p class="small muted" style="margin:0 0 6px">${ps.length} productos en la lista (toca × para quitar):</p><div class="row" style="gap:6px;flex-wrap:wrap">${ps.map(p => `<span class="chip">${esc(p.codigo || p.nombre)} <span class="muted">${esc(p.nombre.slice(0, 28))}</span> <button class="b sm" type="button" data-cndel="${esc(p.id)}" aria-label="Quitar ${esc(p.nombre)}" style="padding:0 6px;min-height:0">×</button></span>`).join("")}</div>` : `<p class="small muted" style="margin:0">La lista está vacía.</p>`;
+    const q = nrm(S.cn.addQ.trim()), box = $("#cnAddRes");
+    if (q.length < 2) { box.innerHTML = ""; return; }
+    const ya = new Set(cnIds());
+    const hits = Object.values(S.productos).filter(p => !ya.has(p.id) && p.stock > 0 && S.marcas[p.marca]?.activa !== false && (nrm(p.codigo).includes(q) || nrm(p.nombre).includes(q) || nrm(S.marcas[p.marca]?.nombre).includes(q))).sort((a, b) => b.precio - a.precio).slice(0, 12);
+    box.innerHTML = hits.length ? `<div class="tbl"><table><tbody>${hits.map(p => `<tr><td><b>${esc(p.nombre)}</b><div class="small muted num">${esc(p.codigo || "")} · ${esc(S.marcas[p.marca]?.nombre || p.marca)} · stock ${p.stock}</div></td><td class="r num">${bs(p.precio)}</td><td class="r"><button class="b sm pri" type="button" data-cnadd="${esc(p.id)}">Agregar</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="small muted" style="margin:6px 0 0">Nada que coincida con stock.</p>`;
+  }
+  function pintaCnLog() {
+    const L = S.cn.log || [];
+    if (!L.length) { $("#cnLog").innerHTML = `<p class="small muted">Todavía no hay conteos guardados.</p>`; return; }
+    $("#cnLog").innerHTML = `<div class="tbl"><table><tbody>${L.map(c => {
+      const its = (c.items || []).filter(i => i.contado !== i.sistema);
+      const abierto = S.cn.open === c.id;
+      const pend = its.filter(i => i.contado < i.sistema && !i.resuelto).length;
+      return `<tr><td class="small num">${fechaCorta(c.fecha)} ${hora(c.fecha)}</td><td>${esc(cnNomT(c.turno))}${c.por_nombre ? ` · <span class="muted">${esc(c.por_nombre)}</span>` : ""}${c.nota ? `<div class="small muted">${esc(c.nota)}</div>` : ""}</td><td class="r">${c.faltan ? `<span class="chip bad">${c.faltan} faltan</span>` : `<span class="chip ok">Todo cuadra</span>`}${c.sobran ? ` <span class="chip warn">${c.sobran} sobran</span>` : ""}${pend && S.rol !== "empleado" ? ` <span class="chip warn">${pend} por resolver</span>` : ""}</td><td class="r">${its.length ? `<button class="b sm" type="button" data-cnopen="${esc(c.id)}">${abierto ? "Ocultar" : "Ver"}</button>` : ""}</td></tr>` +
+        (abierto ? `<tr><td colspan="4"><div class="tbl"><table><tbody>${its.map(i => {
+          const d = i.contado - i.sistema, falt = d < 0;
+          const est = i.resuelto === "faltante" ? `<span class="chip">Registrado como faltante (−${i.resuelto_cant})</span>` : i.resuelto === "ok" ? `<span class="chip ok">Apareció / se corrigió</span>` : "";
+          const acc = !i.resuelto && S.rol !== "empleado" ? (falt ? `<button class="b sm danger" type="button" data-cnfalt="${esc(c.id)}|${esc(i.id)}|${-d}">Registrar faltante (−${-d})</button> ` : "") + `<button class="b sm" type="button" data-cnok="${esc(c.id)}|${esc(i.id)}">${falt ? "Apareció" : "Revisado"}</button>` : "";
+          return `<tr><td><b>${esc(i.nombre)}</b><div class="small muted num">${esc(i.codigo || "")} · ${esc(S.marcas[i.marca]?.nombre || i.marca)}</div></td><td class="r num small">sistema ${i.sistema} · contado ${i.contado}</td><td class="r">${falt ? `<span class="chip bad">Faltan ${-d}</span>` : `<span class="chip warn">Sobran ${d}</span>`}</td><td class="r" style="white-space:nowrap">${est}${acc}</td></tr>`;
+        }).join("")}</tbody></table></div></td></tr>` : "");
+    }).join("")}</tbody></table></div>`;
+  }
+  function renderCnt() {
+    if (!S.cn.turno) S.cn.turno = cnTurnoAhora();
+    $("#cnTurno").innerHTML = Object.keys(TURNOS).map(t => `<button class="b sm${S.cn.turno === t ? " pri" : ""}" type="button" data-cnt="${t}">${TURNOS[t].i} ${esc(TURNOS[t].n)}</button>`).join("");
+    if (!$("#cnPor").value) { try { $("#cnPor").value = localStorage.getItem("ciPor") || ""; } catch {} }
+    const box = $("#cnLista");
+    if (!(box.contains(document.activeElement) && document.activeElement.matches("input"))) pintaCnLista();
+    if (!$("#cnAddRes").contains(document.activeElement)) pintaCnSel();
+    pintaCnEstado(); cnLoadLog();
+    if (S.cn.log) pintaCnLog();
+  }
+  async function cnGuardarLista(ids) {
+    const val = JSON.stringify([...new Set(ids)]);
+    chk(await sb.from("ajustes").upsert({clave: "conteo_lista", valor: val}));
+    S.aj.conteo_lista = val; pintaCnSel(); pintaCnLista();
+  }
+  $("#cnTurno").addEventListener("click", e => { const b = e.target.closest("[data-cnt]"); if (!b) return; S.cn.turno = b.dataset.cnt; renderCnt(); });
+  $("#cnQ").addEventListener("input", e => { S.cn.q = e.target.value; pintaCnLista(); });
+  $("#cnLista").addEventListener("change", e => {
+    const i = e.target.closest(".cnIn"); if (!i) return; const id = i.closest("[data-cnp]").dataset.cnp;
+    if (i.value === "") delete S.cn.vals[id]; else S.cn.vals[id] = String(Math.max(0, parseInt(i.value, 10) || 0));
+    cnGuardaVals(); pintaCnLista();
+  });
+  $("#cnLista").addEventListener("click", e => {
+    const q = e.target.closest("[data-cneq]");
+    if (q) { const p = S.productos[q.dataset.cneq]; S.cn.vals[p.id] = String(cnStock(p)); cnGuardaVals(); pintaCnLista(); return; }
+    if (e.target.closest("#cnTodoOk")) { cnProds().forEach(p => { if (S.cn.vals[p.id] === undefined || S.cn.vals[p.id] === "") S.cn.vals[p.id] = String(cnStock(p)); }); cnGuardaVals(); pintaCnLista(); return; }
+    if (e.target.closest("#cnLimpiar")) { S.cn.vals = {}; cnGuardaVals(); pintaCnLista(); }
+  });
+  $("#cnGuardar").addEventListener("click", async () => {
+    if (S.cn.busy) return;
+    const ps = cnProds(); if (!ps.length) return toast("La lista de productos está vacía");
+    const por = $("#cnPor").value.trim(); if (!por) { $("#cnPor").focus(); return toast("Escribe quién cuenta"); }
+    const falta = ps.filter(p => S.cn.vals[p.id] === undefined || S.cn.vals[p.id] === "");
+    if (falta.length) return toast(`Faltan contar ${falta.length} producto${falta.length > 1 ? "s" : ""}`);
+    const items = ps.map(p => ({id: p.id, codigo: p.codigo, nombre: p.nombre, marca: p.marca, precio: +p.precio || 0, sistema: cnStock(p), contado: +S.cn.vals[p.id]}));
+    const faltan = items.reduce((a, i) => a + Math.max(0, i.sistema - i.contado), 0), sobran = items.reduce((a, i) => a + Math.max(0, i.contado - i.sistema), 0);
+    S.cn.busy = true; $("#cnGuardar").disabled = true;
+    try {
+      chk(await sb.from("conteos_turno").insert({turno: S.cn.turno, dia: HOY(), por_nombre: por, items, n: items.length, faltan, sobran, nota: $("#cnNota").value.trim() || null}));
+      try { localStorage.setItem("ciPor", por); } catch {}
+      S.cn.vals = {}; cnGuardaVals(); $("#cnNota").value = "";
+      toast(faltan ? `Conteo guardado: faltan ${faltan} unidad${faltan > 1 ? "es" : ""}. Avísale a un socio.` : "Conteo guardado: todo cuadra ✔");
+      await cnLoadLog(true); pintaCnLista();
+    } catch (er) { fail(er); } finally { S.cn.busy = false; $("#cnGuardar").disabled = false; }
+  });
+  $("#cnSugerir").addEventListener("click", async () => {
+    const top = Object.values(S.productos).filter(p => p.stock > 0 && S.marcas[p.marca]?.activa !== false).sort((a, b) => b.precio - a.precio).slice(0, 25).map(p => p.id);
+    try { await cnGuardarLista([...cnIds(), ...top]); toast("Agregados a la lista: revisa y quita los que no hagan falta"); } catch (er) { fail(er); }
+  });
+  $("#cnAddQ").addEventListener("input", e => { S.cn.addQ = e.target.value; pintaCnSel(); });
+  $("#cnAddRes").addEventListener("click", async e => { const b = e.target.closest("[data-cnadd]"); if (!b) return; b.disabled = true; try { await cnGuardarLista([...cnIds(), b.dataset.cnadd]); } catch (er) { fail(er); } });
+  $("#cnSel").addEventListener("click", async e => { const b = e.target.closest("[data-cndel]"); if (!b) return; try { await cnGuardarLista(cnIds().filter(x => x !== b.dataset.cndel)); } catch (er) { fail(er); } });
+  $("#cnRef").addEventListener("click", () => cnLoadLog(true));
+  $("#cnLog").addEventListener("click", async e => {
+    const o = e.target.closest("[data-cnopen]");
+    if (o) { S.cn.open = S.cn.open === o.dataset.cnopen ? null : o.dataset.cnopen; pintaCnLog(); return; }
+    const f = e.target.closest("[data-cnfalt]"), k = e.target.closest("[data-cnok]");
+    if (f) {
+      const [cid, pid, cant] = f.dataset.cnfalt.split("|");
+      if (S.cn.arm !== f) { S.cn.arm = f; f.textContent = `¿Descontar ${cant} del stock? Toca otra vez`; setTimeout(() => { if (S.cn.arm === f) { S.cn.arm = null; pintaCnLog(); } }, 3500); return; }
+      S.cn.arm = null; f.disabled = true;
+      try { const r = chk(await sb.rpc("registrar_faltante", {p_conteo: cid, p_producto: pid, p_cant: +cant})); if (r?.error === "stock") throw new Error("stock: hoy quedan " + r.stock + " en el sistema"); if (S.productos[pid]) S.productos[pid].stock = r.despues; toast(`Faltante registrado: quedan ${r.despues}`); await cnLoadLog(true); refresh("productos"); }
+      catch (er) { f.disabled = false; fail(er); }
+    }
+    if (k) {
+      const [cid, pid] = k.dataset.cnok.split("|"), c = (S.cn.log || []).find(x => x.id === cid); if (!c) return;
+      k.disabled = true;
+      const items = c.items.map(i => i.id === pid ? {...i, resuelto: "ok", resuelto_at: new Date().toISOString()} : i);
+      try { chk(await sb.from("conteos_turno").update({items}).eq("id", cid)); c.items = items; pintaCnLog(); } catch (er) { k.disabled = false; fail(er); }
+    }
+  });
+
   function render() {
     if ($("#appView").hidden) return;
     renderTop();
@@ -2510,6 +2672,7 @@ body.emp .soc{display:none!important}body.emp [data-cimet]{display:none!importan
     if (S.tab === "rev") renderRev();
     if (S.tab === "reg") renderReg2();
     if (S.tab === "ret") renderRet();
+    if (S.tab === "cnt") renderCnt();
     if (S.tab === "lbl") renderLbl();
     if (S.tab === "marcas") { renderMarcas(); const q = $("#qrImg"); if (S.aj.qr) { q.src = IMG(S.aj.qr); q.hidden = false; } else q.hidden = true; }
   }

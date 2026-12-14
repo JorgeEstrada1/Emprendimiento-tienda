@@ -1379,7 +1379,28 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
   S.invAb = new Set();
   S.rev = false;
   let REV = {}; try { REV = JSON.parse(localStorage.getItem("revInv") || "{}"); } catch (e) { REV = {}; }
-  const guardaRev = () => { try { localStorage.setItem("revInv", JSON.stringify(REV)); } catch (e) {} };
+  // La revisión se guarda también en la base (revision_inv) para que se vea igual en todos los celulares
+  let REV_SV = {}, revTmr = null;
+  const revSync = async () => {
+    const ups = [], dels = [];
+    for (const [id, r] of Object.entries(REV)) if (JSON.stringify(r) !== JSON.stringify(REV_SV[id])) ups.push({producto: id, s: r.s, n: r.n == null || r.n === "" ? null : +r.n, t: r.t || new Date().toISOString()});
+    for (const id of Object.keys(REV_SV)) if (!REV[id]) dels.push(id);
+    try {
+      if (ups.length) chk(await sb.from("revision_inv").upsert(ups.filter(u => S.productos[u.producto])));
+      for (let i = 0; i < dels.length; i += 100) chk(await sb.from("revision_inv").delete().in("producto", dels.slice(i, i + 100)));
+      REV_SV = JSON.parse(JSON.stringify(REV));
+    } catch (e) { console.error(e); }
+  };
+  const guardaRev = () => { try { localStorage.setItem("revInv", JSON.stringify(REV)); } catch (e) {} clearTimeout(revTmr); revTmr = setTimeout(revSync, 800); };
+  async function revCargar() {
+    let rows; try { rows = []; for (let i = 0; ; i += 1000) { const d = chk(await sb.from("revision_inv").select("producto,s,n,t").range(i, i + 999)); rows.push(...d); if (d.length < 1000) break; } } catch (e) { return; }
+    const sv = {}; rows.forEach(r => sv[r.producto] = {s: r.s, n: r.n, t: r.t});
+    const local = REV; REV = {...sv};
+    let extra = false; for (const [id, r] of Object.entries(local)) if (!sv[id] || (r.t && r.t > sv[id].t)) { REV[id] = r; extra = true; }
+    REV_SV = sv; try { localStorage.setItem("revInv", JSON.stringify(REV)); } catch (e) {}
+    if (extra) revSync();
+    if (S.tab === "inv") pintarInv();
+  }
   const revEst = p => { const r = REV[p.id]; if (!r) return ""; if (r.s === "falta") return "falta"; if (r.n != null && r.n !== "" && +r.n !== Math.max(0, +p.stock || 0)) return "dif"; return "ok"; };
   function pintaRevBar() {
     const bar = $("#invRevBar"); bar.hidden = !S.rev; if (!S.rev) return;
@@ -1430,7 +1451,7 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
   $("#invQ").addEventListener("input", pintarInv);
   $("#invRes").addEventListener("click", e => { const b = e.target.closest("[data-invver]"); if (!b) return; e.preventDefault(); $("#invMarca").value = b.dataset.invver; pintarInv(); window.scrollTo({top: 0, behavior: "smooth"}); });
   $("#invRes").addEventListener("toggle", e => { const d = e.target; if (!d.matches?.("details.invm")) return; d.open ? S.invAb.add(d.dataset.invm) : S.invAb.delete(d.dataset.invm); }, true);
-  $("#invRev").addEventListener("click", () => { S.rev = !S.rev; $("#invRev").setAttribute("aria-pressed", S.rev); $("#invRev").classList.toggle("pri", S.rev); $("#invRev").textContent = S.rev ? "✅ Terminar revisión" : "☑️ Revisar estantes"; if (!S.rev && ["sinrev", "dif"].includes($("#invFiltro").value)) $("#invFiltro").value = "todos"; pintarInv(); });
+  $("#invRev").addEventListener("click", () => { S.rev = !S.rev; if (S.rev) revCargar().catch(() => {}); $("#invRev").setAttribute("aria-pressed", S.rev); $("#invRev").classList.toggle("pri", S.rev); $("#invRev").textContent = S.rev ? "✅ Terminar revisión" : "☑️ Revisar estantes"; if (!S.rev && ["sinrev", "dif"].includes($("#invFiltro").value)) $("#invFiltro").value = "todos"; pintarInv(); });
   const repintaCard = id => { const y = window.scrollY; pintarInv(); window.scrollTo(0, y); };
   $("#invRes").addEventListener("click", e => { const b = e.target.closest("[data-rv]"); if (!b) return; e.preventDefault(); const id = b.dataset.pid, r = REV[id];
     if (r && r.s === b.dataset.rv && (r.n == null || r.n === "")) delete REV[id]; else REV[id] = {s: b.dataset.rv, n: b.dataset.rv === "falta" ? null : (r?.n ?? null), t: new Date().toISOString()};
@@ -2856,7 +2877,7 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
 
   function render() {
     if ($("#appView").hidden) return;
-    if (!S.cnAuto) { S.cnAuto = true; cnLoadLog().catch(() => {}); if (S.rol === "empleado") { rpCargar().catch(() => {}); asMia().catch(() => {}); } setInterval(() => { if (!document.hidden) { cnLoadLog(true).catch(() => {}); if (S.rol === "empleado") { rpCargar(true).catch(() => {}); asMia(true).catch(() => {}); } else if (S.tab === "cnt") { rpCump(true).catch(() => {}); asCargar(true).catch(() => {}); } } }, 300000); }
+    if (!S.cnAuto) { S.cnAuto = true; revCargar().catch(() => {}); cnLoadLog().catch(() => {}); if (S.rol === "empleado") { rpCargar().catch(() => {}); asMia().catch(() => {}); } setInterval(() => { if (!document.hidden) { cnLoadLog(true).catch(() => {}); if (S.rol === "empleado") { rpCargar(true).catch(() => {}); asMia(true).catch(() => {}); } else if (S.tab === "cnt") { rpCump(true).catch(() => {}); asCargar(true).catch(() => {}); } } }, 300000); }
     renderTop();
     if (S.tab === "caja") renderCaja();
     if (S.tab === "cierre") renderCierre();

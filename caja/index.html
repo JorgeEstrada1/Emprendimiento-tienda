@@ -291,7 +291,8 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
         <details id="descBox" style="margin:6px 0 10px">
           <summary class="small">🏷️ Aplicar descuento (autorizado por la marca)</summary>
           <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap;align-items:flex-end">
-            <label class="f" style="flex:0 1 140px">Total a cobrar (Bs)<input id="descTot" type="number" min="0" step="0.5" inputmode="decimal"></label>
+            <label class="f" style="flex:1 1 160px">Marca que da el descuento<select id="descMarca"></select></label>
+            <label class="f" style="flex:0 1 150px">Total a cobrar de esa marca (Bs)<input id="descTot" type="number" min="0" step="0.5" inputmode="decimal"></label>
             <label class="f" style="flex:1 1 200px">Motivo<input id="descMot" placeholder="Ej. Combo de 3 productos, acordado con la marca"></label>
             <button class="b" id="descApl" type="button">Aplicar</button>
             <button class="b" id="descQuitar" type="button" hidden>Quitar</button>
@@ -942,13 +943,16 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
     }
     if (box.__html !== boxHTML) { box.innerHTML = boxHTML; box.__html = boxHTML; }
     const its = itemsCobro();
-    $("#cart").innerHTML = S.cart.length ? S.cart.map((l, i) => `<li><span style="min-width:0"><b>${esc(l.nombre)}</b><br><span class="small muted">${l.codigo ? esc(l.codigo) + " · " : ""}${esc(S.marcas[l.marca]?.nombre || "")}</span>${!S.desc && its[i].motivo ? ` <span class="chip warn">${esc(its[i].motivo)}</span>` : ""}</span><span class="row" style="flex-wrap:nowrap"><button class="b sm" data-dec="${i}" aria-label="Quitar uno">−</button><span class="num">${l.cant}</span><button class="b sm" data-inc="${i}" aria-label="Agregar uno">+</button><span class="num" style="min-width:76px;text-align:right">${its[i].precio < l.precio ? `<s class="muted small">${bs(l.cant * l.precio)}</s><br>` : ""}${bs(l.cant * its[i].precio)}</span></span></li>`).join("")
+    $("#cart").innerHTML = S.cart.length ? S.cart.map((l, i) => `<li><span style="min-width:0"><b>${esc(l.nombre)}</b><br><span class="small muted">${l.codigo ? esc(l.codigo) + " · " : ""}${esc(S.marcas[l.marca]?.nombre || "")}</span>${its[i].motivo && !(S.desc && l.marca === S.desc.marca) ? ` <span class="chip warn">${esc(its[i].motivo)}</span>` : ""}</span><span class="row" style="flex-wrap:nowrap"><button class="b sm" data-dec="${i}" aria-label="Quitar uno">−</button><span class="num">${l.cant}</span><button class="b sm" data-inc="${i}" aria-label="Agregar uno">+</button><span class="num" style="min-width:76px;text-align:right">${its[i].precio < l.precio ? `<s class="muted small">${bs(l.cant * l.precio)}</s><br>` : ""}${bs(l.cant * its[i].precio)}</span></span></li>`).join("")
       : `<li class="muted small">Toca un producto para agregarlo a la cuenta.</li>`;
     const lista = S.cart.reduce((a, l) => a + l.cant * l.precio, 0), cobra = its.reduce((a, l) => a + l.cant * l.precio, 0);
     $("#cartTot").innerHTML = cobra < lista ? `<s class="muted small">${bs(lista)}</s> ${bs(cobra)}` : bs(lista);
     $("#descQuitar").hidden = !S.desc;
+    { const sel = $("#descMarca"), ms = [...new Set(S.cart.filter(l => !l.envoltura).map(l => l.marca))], cur = S.desc?.marca || sel.value;
+      const h = (ms.length > 1 ? `<option value="">— Elige la marca —</option>` : "") + ms.map(k => `<option value="${esc(k)}">${esc(S.marcas[k]?.nombre || k)}</option>`).join("");
+      if (sel.__h !== h) { sel.innerHTML = h; sel.__h = h; } if (ms.includes(cur)) sel.value = cur; }
     { const r = S.cart.find(l => l.envoltura); $("#regN").textContent = r ? r.cant : 0; $("#regMenos").disabled = !r; }
-    $("#descRes").innerHTML = S.desc ? `Descuento de <b class="num">${bs(lista - cobra)}</b> · ${esc(S.desc.motivo)}` : "";
+    $("#descRes").innerHTML = S.desc ? `Descuento de <b class="num">${bs(lista - cobra)}</b> solo en <b>${esc(S.marcas[S.desc.marca]?.nombre || S.desc.marca)}</b> · ${esc(S.desc.motivo)}` : "";
     $$("#metodo button").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === S.metodo));
     { const tot = cobra, dv = S.metodo === "dividido", ef = parseFloat($("#divEf").value) || 0, ok = ef > 0 && ef < tot;
       $("#divBox").hidden = !dv;
@@ -998,25 +1002,29 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
     $("#libreNom").value = ""; $("#librePre").value = ""; renderCaja();
   });
   function itemsCobro() {
-    if (!S.desc) return S.cart.map(l => { const pk = !l.envoltura && packDe(l.producto);
+    const normal = S.cart.map(l => { const pk = !l.envoltura && packDe(l.producto);
       if (pk && l.cant >= pk.n && pk.precio / pk.n < l.precio) { const k = Math.floor(l.cant / pk.n), r = l.cant % pk.n, tot = k * pk.precio + r * l.precio;
         return {...l, precio_lista: l.precio, precio: tot / l.cant, motivo: "Promo " + pk.nombre, _pack: {k, n: pk.n, pu: pk.precio / pk.n, r}}; }
       const pr = !l.envoltura && promoDe(l.producto); return pr ? {...l, precio_lista: l.precio, precio: precioPromo(l.precio, pr), motivo: pr.nombre + " −" + pr.pct + "%"} : {...l, precio_lista: l.precio}; });
-    // El descuento es de la marca: la envoltura de regalo (de la tienda) no se descuenta
-    const envT = S.cart.filter(l => l.envoltura).reduce((a, l) => a + l.cant * l.precio, 0);
-    const lista = S.cart.filter(l => !l.envoltura).reduce((a, l) => a + l.cant * l.precio, 0), meta = S.desc.total - envT, r = lista ? meta / lista : 1;
-    const its = S.cart.map(l => l.envoltura ? {...l, precio_lista: l.precio} : ({...l, precio_lista: l.precio, precio: Math.round(l.precio * r * 100) / 100, motivo: S.desc.motivo}));
-    let dif = Math.round((S.desc.total - its.reduce((a, l) => a + l.cant * l.precio, 0)) * 100) / 100;
-    for (const l of [...its].reverse()) { if (!dif) break; if (l.envoltura) continue; const n = Math.round((l.precio + dif / l.cant) * 100) / 100; if (n >= 0 && n <= l.precio_lista) { dif = Math.round((dif - (n - l.precio) * l.cant) * 100) / 100; l.precio = n; } }
+    if (!S.desc) return normal;
+    // El descuento es SOLO de la marca elegida: las demás marcas y la envoltura cobran su precio normal
+    const d = S.desc;
+    const enM = l => !l.envoltura && l.marca === d.marca;
+    const lista = S.cart.filter(enM).reduce((a, l) => a + l.cant * l.precio, 0), r = lista ? d.total / lista : 1;
+    const its = S.cart.map((l, i) => enM(l) ? {...l, precio_lista: l.precio, precio: Math.round(l.precio * r * 100) / 100, motivo: d.motivo} : normal[i]);
+    let dif = Math.round((d.total - its.filter(enM).reduce((a, l) => a + l.cant * l.precio, 0)) * 100) / 100;
+    for (const l of [...its].reverse()) { if (!dif) break; if (!enM(l)) continue; const n = Math.round((l.precio + dif / l.cant) * 100) / 100; if (n >= 0 && n <= l.precio_lista) { dif = Math.round((dif - (n - l.precio) * l.cant) * 100) / 100; l.precio = n; } }
     return its;
   }
   $("#descApl").addEventListener("click", () => {
-    const lista = S.cart.reduce((a, l) => a + l.cant * l.precio, 0), t = parseFloat($("#descTot").value), m = $("#descMot").value.trim();
+    const mk = $("#descMarca").value, t = parseFloat($("#descTot").value), m = $("#descMot").value.trim();
     if (!S.cart.length) return toast("Primero agrega los productos a la cuenta.");
-    const envT = S.cart.filter(l => l.envoltura).reduce((a, l) => a + l.cant * l.precio, 0);
-    if (!(t > envT) || t >= lista) return toast("El total con descuento debe ser mayor a " + bs(envT) + " y menor a " + bs(lista) + ".");
+    if (!mk) return toast("Elige la marca que autorizó el descuento.");
+    const lista = S.cart.filter(l => !l.envoltura && l.marca === mk).reduce((a, l) => a + l.cant * l.precio, 0);
+    if (!lista) return toast("Esa marca no tiene productos en la cuenta.");
+    if (!(t > 0) || t >= lista) return toast("El total de " + (S.marcas[mk]?.nombre || mk) + " con descuento debe ser mayor a 0 y menor a " + bs(lista) + ".");
     if (!m) return toast("Escribe el motivo del descuento.");
-    S.desc = {total: t, motivo: m}; renderCaja();
+    S.desc = {marca: mk, total: t, motivo: m}; renderCaja();
   });
   const ENV_MARCA = "parralito";
   $("#regMas").addEventListener("click", () => {

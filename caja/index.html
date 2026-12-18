@@ -373,6 +373,7 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
         <button class="b pri" type="submit">Enviar a Coco</button>
       </form>
     </div>
+    <div class="panel" id="rgAcc" style="margin-top:18px" hidden></div>
     <div class="panel" style="margin-top:18px"><h2 style="margin:0">Últimos registros</h2><div id="rgList"></div></div>
   </section>
 
@@ -1786,20 +1787,23 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
   async function renderReg2(force) {
     const dl = Object.values(S.marcas).filter(m => m.activa !== false).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")).map(m => `<option value="${esc(m.nombre + " · " + (m.espacio || ""))}">${esc(m.prefijo || "")}</option>`).join("");
     if ($("#dlRgMarcas").__h !== dl) { $("#dlRgMarcas").innerHTML = dl; $("#dlRgMarcas").__h = dl; }
-    if (force || !S.rg.t || Date.now() - S.rg.t > 20000) { try { S.rg.data = chk(await sb.from("registros_personal").select("*").order("creado", {ascending: false}).limit(60)) || []; S.rg.t = Date.now(); } catch (er) { fail(er); } }
+    if (force || !S.rg.t || Date.now() - S.rg.t > 20000) { try { S.rg.data = chk(await sb.from("registros_personal").select("*").order("creado", {ascending: false}).limit(60)) || []; S.rg.t = Date.now(); try { S.rg.acc = chk(await sb.from("registro_acceso").select("*").order("creado", {ascending: false})) || []; } catch { S.rg.acc = []; } } catch (er) { fail(er); } }
     const nom = r => r.tipo === "marca_nueva" ? r.datos.nombre : (S.marcas[r.datos.marca]?.nombre || r.datos.marca);
     const chip = e => e === "aprobado" ? `<span class="chip ok">Aprobado</span>` : e === "rechazado" ? `<span class="chip bad">Rechazado</span>` : `<span class="chip warn">Esperando a Coco</span>`;
     const fh = iso => fechaCorta(iso) + " " + hora(iso);
     const det = r => { const d = r.datos; return r.tipo === "marca_nueva" ? [d.titular, d.celular, d.rubro, d.espacio, d.tarifa ? "tarifa " + bs(d.tarifa) : "", +d.monto ? "pagó " + bs(d.monto) + " " + d.metodo : "sin pago", d.nota].filter(Boolean).map(esc).join(" · ") : ["pagó " + bs(d.monto) + " " + d.metodo, d.nota].filter(Boolean).map(esc).join(" · "); };
     $("#rgList").innerHTML = S.rg.data.length ? `<div class="tbl"><table><tbody>${S.rg.data.map(r => `<tr><td class="small num">${fh(r.creado)}</td><td><b>${esc(nom(r))}</b> <span class="small muted">${r.tipo === "marca_nueva" ? "· marca nueva" : "· pago"}</span><div class="small muted">${det(r)}</div></td><td>${chip(r.estado)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="small muted" style="margin:0">Todavía no hay registros.</p>`;
+    const msg = x => `¡Hola ${x.titular ? x.titular.split(" ")[0] : ""}! Bienvenida a El Parralito 🍇 Te pasamos tu usuario de *${x.nombre}* para que registres tus productos:\n\nEnlace: https://jorgeestrada1.github.io/Emprendimiento-tienda/portal/?t=${x.token}\nPIN: *${x.pin}*\n\nAhí cargas cada producto con su nombre, precio y cantidad, y ves tus ventas y tu stock cuando quieras. Por favor no compartas tu PIN con nadie.`;
+    // Accesos de marcas aprobadas: los ve quien registró la marca (y los socios) hasta que marque que ya lo mandó
+    const hechos = (S.rg.acc || []).map(a => { const r = S.rg.data.find(x => x.id === a.registro); return r && r.resultado ? {...r.resultado, pin: a.pin, registro: a.registro} : null; }).filter(Boolean);
+    Object.values(S.rg.res).filter(x => x.pin && !hechos.some(h => h.marca === x.marca)).forEach(x => hechos.push(x));
+    $("#rgAcc").hidden = !hechos.length;
+    $("#rgAcc").innerHTML = `<h2 style="margin:0">✅ Marcas aprobadas: mándales su usuario</h2>` + hechos.map(x => `<div class="liqcard" style="margin-top:10px"><div style="grid-column:1/-1"><b>${esc(x.nombre)}</b> <span class="small muted">· prefijo ${esc(x.prefijo)} · ${esc(x.celular || "")}${x.primer_periodo != null ? " · primer periodo " + bs(x.primer_periodo) + " (" + x.dias + " días)" : ""}</span><p class="small muted" style="margin:4px 0">Mándale esto solo por su chat privado (${esc(x.celular || "")}), nunca al grupo:</p><textarea readonly rows="6" style="width:100%"></textarea></div><div class="acts"><button class="b sm pri" type="button" data-rgcopy="1">📋 Copiar mensaje</button><button class="b sm" type="button" data-rgcerrar="${esc(x.marca)}" data-reg="${esc(x.registro || "")}">Listo, ya lo mandé</button></div></div>`).join("");
+    $$("#rgAcc textarea").forEach((t, i) => t.value = msg(hechos[i]));
     if (S.rol === "empleado") { $("#rgAprob").hidden = true; return; }
     const pend = S.rg.data.filter(r => r.estado === "pendiente");
-    const msg = x => `¡Hola ${x.titular ? x.titular.split(" ")[0] : ""}! Bienvenida a El Parralito 🍇 Te pasamos tu usuario de *${x.nombre}* para que registres tus productos:\n\nEnlace: https://jorgeestrada1.github.io/Emprendimiento-tienda/portal/?t=${x.token}\nPIN: *${x.pin}*\n\nAhí cargas cada producto con su nombre, precio y cantidad, y ves tus ventas y tu stock cuando quieras. Por favor no compartas tu PIN con nadie.`;
-    const hechos = Object.values(S.rg.res).filter(x => x.pin);
-    $("#rgAprob").hidden = !pend.length && !hechos.length;
-    $("#rgAprob").innerHTML = `<h2 style="margin:0">Por aprobar (${pend.length})</h2>` + (pend.length ? `<div class="tbl"><table><tbody>${pend.map(r => `<tr><td class="small num">${fh(r.creado)}</td><td><b>${esc(nom(r))}</b> <span class="small muted">${r.tipo === "marca_nueva" ? "· marca nueva" : "· pago"}</span><div class="small muted">${det(r)}</div></td><td class="r"><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="b sm pri" type="button" data-rgok="${esc(r.id)}">Aprobar</button><button class="b sm danger" type="button" data-rgno="${esc(r.id)}">Rechazar</button></span></td></tr>`).join("")}</tbody></table></div>` : `<p class="small muted" style="margin:0">Nada pendiente.</p>`) +
-      hechos.map(x => `<div class="liqcard" style="margin-top:10px"><div style="grid-column:1/-1"><b>Usuario creado: ${esc(x.nombre)}</b> <span class="small muted">· prefijo ${esc(x.prefijo)} · ${esc(x.celular || "")}${x.primer_periodo != null ? " · primer periodo " + bs(x.primer_periodo) + " (" + x.dias + " días)" : ""}</span><p class="small muted" style="margin:4px 0">Mándale esto solo por su chat privado, nunca al grupo:</p><textarea readonly rows="6" style="width:100%">${esc(msg(x).replace(/\\n/g, "\n"))}</textarea></div><div class="acts"><button class="b sm pri" type="button" data-rgcopy="${esc(x.marca)}">Copiar mensaje</button><button class="b sm" type="button" data-rgcerrar="${esc(x.marca)}">Listo, ya lo mandé</button></div></div>`).join("");
-    $$("#rgAprob textarea").forEach(t => t.value = t.value.replace(/\\n/g, "\n"));
+    $("#rgAprob").hidden = !pend.length;
+    $("#rgAprob").innerHTML = `<h2 style="margin:0">Por aprobar (${pend.length})</h2>` + (pend.length ? `<div class="tbl"><table><tbody>${pend.map(r => `<tr><td class="small num">${fh(r.creado)}</td><td><b>${esc(nom(r))}</b> <span class="small muted">${r.tipo === "marca_nueva" ? "· marca nueva" : "· pago"}</span><div class="small muted">${det(r)}</div></td><td class="r"><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="b sm pri" type="button" data-rgok="${esc(r.id)}">Aprobar</button><button class="b sm danger" type="button" data-rgno="${esc(r.id)}">Rechazar</button></span></td></tr>`).join("")}</tbody></table></div>` : `<p class="small muted" style="margin:0">Nada pendiente.</p>`);
   }
   $("#rgMarca").addEventListener("submit", async e => { e.preventDefault(); const f = new FormData(e.target), d = Object.fromEntries(f.entries());
     for (const k in d) d[k] = String(d[k]).trim();
@@ -1810,11 +1814,14 @@ body.emp .soc{display:none!important}body:not(.emp) .emponly{display:none!import
     if (!m) return toast("Elige la marca de la lista.");
     const d = {marca: m.id, monto: String(f.get("monto")), metodo: f.get("metodo"), nota: String(f.get("nota") || "").trim()};
     try { chk(await sb.from("registros_personal").insert({tipo: "pago", datos: d})); e.target.reset(); toast("Pago enviado a Coco: " + m.nombre); renderReg2(true); } catch (er) { fail(er); } });
-  $("#rgAprob").addEventListener("click", async e => {
-    const ok = e.target.closest("[data-rgok]"), no = e.target.closest("[data-rgno]"), cp = e.target.closest("[data-rgcopy]"), ce = e.target.closest("[data-rgcerrar]");
-    if (ok || no) { const b = ok || no; b.disabled = true; try { const r = chk(await sb.rpc("aprobar_registro", {p_id: (ok || no).dataset[ok ? "rgok" : "rgno"], p_ok: !!ok})); if (r && r.pin) S.rg.res[r.marca] = r; toast(ok ? "Aprobado" + (r && r.pago ? " · pago de " + bs(r.pago) + " registrado" : "") : "Rechazado"); refresh("marcas", "pagos"); renderReg2(true); } catch (er) { fail(er); b.disabled = false; } }
+  $("#rgAcc").addEventListener("click", async e => {
+    const cp = e.target.closest("[data-rgcopy]"), ce = e.target.closest("[data-rgcerrar]");
     if (cp) { const t = cp.closest(".liqcard").querySelector("textarea"); try { await navigator.clipboard.writeText(t.value); toast("Mensaje copiado"); } catch { t.select(); document.execCommand("copy"); toast("Mensaje copiado"); } }
-    if (ce) { delete S.rg.res[ce.dataset.rgcerrar]; renderReg2(); }
+    if (ce) { ce.disabled = true; delete S.rg.res[ce.dataset.rgcerrar]; if (ce.dataset.reg) { try { chk(await sb.from("registro_acceso").delete().eq("registro", ce.dataset.reg)); } catch (er) { fail(er); } } renderReg2(true); }
+  });
+  $("#rgAprob").addEventListener("click", async e => {
+    const ok = e.target.closest("[data-rgok]"), no = e.target.closest("[data-rgno]");
+    if (ok || no) { const b = ok || no; b.disabled = true; try { const r = chk(await sb.rpc("aprobar_registro", {p_id: (ok || no).dataset[ok ? "rgok" : "rgno"], p_ok: !!ok})); if (r && r.pin) S.rg.res[r.marca] = r; toast(ok ? "Aprobado" + (r && r.pago ? " · pago de " + bs(r.pago) + " registrado" : "") : "Rechazado"); refresh("marcas", "pagos"); renderReg2(true); } catch (er) { fail(er); b.disabled = false; } }
   });
 
 
